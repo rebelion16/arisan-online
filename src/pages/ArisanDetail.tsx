@@ -858,7 +858,12 @@ const ArisanDetail: React.FC = () => {
                                                             <div className="font-semibold text-sm flex items-center flex-wrap gap-xs">
                                                                 <span>{member.name}</span>
                                                                 {isCurrentUser && <span className="text-xs text-muted">(Kamu)</span>}
-                                                                {member.role === 'ketua' && <Crown size={13} className="text-warning" />}
+                                                                {member.role === 'ketua' && (
+                                                                    <>
+                                                                        <Crown size={13} className="text-warning" />
+                                                                        <span className="badge badge-primary" style={{ padding: '1px 6px', fontSize: '10px' }}>Admin</span>
+                                                                    </>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -954,9 +959,13 @@ const ArisanDetail: React.FC = () => {
                                         p.round === round.roundNumber &&
                                         (p.status === 'approved' || p.status === 'paid')
                                     );
-                                    // Subtract adminFee from each payment to get base contribution (setoran pokok)
+                                    // Subtract adminFee from non-admin payments to get base contribution (setoran pokok)
                                     const adminFee = arisan.adminFee || 0;
-                                    const totalCollected = roundPayments.reduce((sum, p) => sum + (p.amount - adminFee), 0);
+                                    const totalCollected = roundPayments.reduce((sum, p) => {
+                                        const payer = arisan.members.find(m => m.id === p.memberId || m.name === p.memberId);
+                                        const feeToSubtract = payer?.role === 'ketua' ? 0 : adminFee;
+                                        return sum + Math.max(0, p.amount - feeToSubtract);
+                                    }, 0);
                                     // For menurun mode, use targetAmount (target pencairan per bulan)
                                     // For tetap mode, use nominal × totalMembers
                                     const targetAmount = arisan.mode === 'menurun' && arisan.targetAmount

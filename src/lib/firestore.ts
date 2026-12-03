@@ -464,11 +464,15 @@ export const completeRoundAndAdvanceInDb = async (
     nextWinner: Member | undefined,
     newDueDate: Date
 ): Promise<{ isFinished: boolean }> => {
-    // Calculate totalCollected for the closing round
+    // Calculate totalCollected for the closing round (Admin/ketua is exempt from adminFee)
     const adminFee = arisan.adminFee || 0;
     const totalCollected = currentRoundPayments
         .filter(p => p.status === 'approved' || p.status === 'paid')
-        .reduce((sum, p) => sum + Math.max(0, p.amount - adminFee), 0);
+        .reduce((sum, p) => {
+            const payer = arisan.members.find(m => m.id === p.memberId || m.name === p.memberId);
+            const feeToSubtract = payer?.role === 'ketua' ? 0 : adminFee;
+            return sum + Math.max(0, p.amount - feeToSubtract);
+        }, 0);
 
     // Mark current round as completed
     const currentRoundSnap = await getDocs(

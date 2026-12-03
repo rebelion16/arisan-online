@@ -342,7 +342,11 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const roundPayments = payments.filter(
             p => p.arisanId === arisanId && p.round === roundNumber && (p.status === 'approved' || p.status === 'paid')
         );
-        const totalCollected = roundPayments.reduce((sum, p) => sum + Math.max(0, p.amount - adminFee), 0);
+        const totalCollected = roundPayments.reduce((sum, p) => {
+            const payer = arisan.members.find(m => m.id === p.memberId || m.name === p.memberId);
+            const feeToSubtract = payer?.role === 'ketua' ? 0 : adminFee;
+            return sum + Math.max(0, p.amount - feeToSubtract);
+        }, 0);
 
         await disburseRoundInDb(arisanId, roundNumber, user.id, totalCollected, note);
         return true;

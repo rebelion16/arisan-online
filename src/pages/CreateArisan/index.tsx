@@ -97,10 +97,10 @@ const CreateArisan: React.FC = () => {
             let cumulativeReduction = 0;
 
             for (let i = 1; i <= n; i++) {
-                // Turn 1 = base + admin (highest)
-                // Turn 2 = base - selisih[gap1] + admin
-                // Turn 3 = base - selisih[gap1] - selisih[gap2] + admin
-                const contribution = baseContribution - cumulativeReduction + admin;
+                // Turn 1 (Admin/Ketua) is exempt from adminFee
+                // Turn 2..n = base - cumulativeReduction + admin
+                const feeForTurn = i === 1 ? 0 : admin;
+                const contribution = baseContribution - cumulativeReduction + feeForTurn;
                 contributions.push(Math.max(0, contribution));
 
                 // Add selisih for next gap (between turn i and turn i+1)
@@ -201,12 +201,21 @@ const CreateArisan: React.FC = () => {
     const handleSubmit = async () => {
         setIsLoading(true);
         try {
-            // Calculate contributions based on mode
-            const getContribution = (memberName: string, memberContribution: string): number => {
+            // Calculate contributions based on mode (Admin/Ketua is exempt from adminFee)
+            const parsedAdminFee = mode === 'menurun' ? (parseInt(adminFee) || 0) : 0;
+            const getContribution = (memberName: string, memberRole: Member['role'], memberContribution: string): number => {
                 if (mode === 'menurun') {
                     const turnIndex = turnOrder.indexOf(memberName);
-                    if (turnIndex >= 0 && contributionPreview[turnIndex]) {
-                        return contributionPreview[turnIndex];
+                    if (turnIndex >= 0 && contributionPreview[turnIndex] !== undefined) {
+                        const previewVal = contributionPreview[turnIndex];
+                        // contributionPreview[0] already excludes adminFee; index > 0 includes it
+                        if (memberRole === 'ketua' && turnIndex > 0) {
+                            return Math.max(0, previewVal - parsedAdminFee);
+                        }
+                        if (memberRole !== 'ketua' && turnIndex === 0) {
+                            return previewVal + parsedAdminFee;
+                        }
+                        return previewVal;
                     }
                 }
                 return parseInt(memberContribution) || parseInt(nominal) || 0;
@@ -229,7 +238,7 @@ const CreateArisan: React.FC = () => {
                     phone: m.phone,
                     role: m.role,
                     turnOrder: turnOrder.indexOf(m.name) + 1,
-                    contributionAmount: getContribution(m.name, m.contributionAmount),
+                    contributionAmount: getContribution(m.name, m.role, m.contributionAmount),
                 })) as Omit<Member, 'id' | 'joinedAt' | 'status'>[],
                 turnMethod,
                 turnOrder,
@@ -551,7 +560,7 @@ const CreateArisan: React.FC = () => {
                                             style={{ paddingLeft: 36 }}
                                         />
                                     </div>
-                                    <p className="form-helper">Ditambahkan ke setiap setoran</p>
+                                    <p className="form-helper">Ditambahkan ke setoran anggota (bebas biaya admin untuk Admin/Ketua)</p>
                                 </div>
 
 
@@ -563,33 +572,38 @@ const CreateArisan: React.FC = () => {
 
                                         {/* Table Header */}
                                         <div className="flex justify-between items-center p-sm mb-xs" style={{ background: 'var(--primary-bg)', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '0.85rem' }}>
-                                            <div style={{ width: '25%' }}>Giliran</div>
-                                            <div style={{ width: '35%', textAlign: 'right' }}>Setoran</div>
-                                            <div style={{ width: '40%', textAlign: 'right' }}>Selisih</div>
+                                            <div style={{ width: '32%' }}>Giliran</div>
+                                            <div style={{ width: '34%', textAlign: 'right' }}>Setoran</div>
+                                            <div style={{ width: '34%', textAlign: 'right' }}>Selisih</div>
                                         </div>
 
                                         <div className="flex flex-col gap-xs" style={{ maxHeight: '280px', overflowY: 'auto' }}>
                                             {contributionPreview.map((amount, index) => {
-                                                const prevAmount = index > 0 ? contributionPreview[index - 1] : null;
-                                                const selisih = prevAmount ? prevAmount - amount : 0;
+                                                const adminVal = parseInt(adminFee) || 0;
+                                                const prevPokok = index > 0 ? contributionPreview[index - 1] - (index - 1 === 0 ? 0 : adminVal) : null;
+                                                const currentPokok = amount - (index === 0 ? 0 : adminVal);
+                                                const selisih = prevPokok !== null ? prevPokok - currentPokok : 0;
                                                 return (
                                                     <div key={index} className="flex justify-between items-center p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-sm)' }}>
-                                                        <div style={{ width: '25%' }} className="flex items-center gap-sm">
+                                                        <div style={{ width: '32%' }} className="flex items-center gap-xs">
                                                             <span className="avatar avatar-sm" style={{ width: 24, height: 24, fontSize: 11 }}>
                                                                 {index + 1}
                                                             </span>
                                                             <span className="text-sm">ke-{index + 1}</span>
+                                                            {index === 0 && (
+                                                                <span className="badge badge-primary" style={{ padding: '1px 6px', fontSize: '10px' }}>Admin</span>
+                                                            )}
                                                         </div>
-                                                        <div style={{ width: '35%', textAlign: 'right' }}>
-                                                            <span className="font-semibold" style={{ color: index === 0 ? 'var(--primary)' : index === contributionPreview.length - 1 ? 'var(--success)' : 'inherit' }}>
+                                                        <div style={{ width: '34%', textAlign: 'right' }}>
+                                                            <span className="font-semibold tabular-nums" style={{ color: index === 0 ? 'var(--primary)' : index === contributionPreview.length - 1 ? 'var(--success)' : 'inherit' }}>
                                                                 {formatCurrency(amount)}
                                                             </span>
                                                         </div>
-                                                        <div style={{ width: '40%', textAlign: 'right' }}>
+                                                        <div style={{ width: '34%', textAlign: 'right' }}>
                                                             {index === 0 ? (
-                                                                <span className="text-xs text-muted">Max</span>
+                                                                <span className="text-xs text-primary-color font-medium">Bebas Admin</span>
                                                             ) : (
-                                                                <span className="text-sm text-error">-{formatCurrency(selisih)}</span>
+                                                                <span className="text-sm text-error tabular-nums">-{formatCurrency(selisih)}</span>
                                                             )}
                                                         </div>
                                                     </div>
@@ -598,21 +612,35 @@ const CreateArisan: React.FC = () => {
                                         </div>
 
                                         {/* Summary */}
-                                        <div className="mt-md p-sm" style={{ background: 'var(--primary-bg)', borderRadius: 'var(--radius-md)' }}>
-                                            <div className="flex justify-between items-center mb-xs">
-                                                <span className="text-sm">Total per Putaran:</span>
-                                                <span className="font-semibold">{formatCurrency(contributionPreview.reduce((a, b) => a + b, 0))}</span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-sm">Target Pencairan:</span>
-                                                <span className="font-semibold">{formatCurrency(parseInt(targetAmount))}</span>
-                                            </div>
-                                            {contributionPreview.reduce((a, b) => a + b, 0) !== parseInt(targetAmount) && (
-                                                <div className="mt-xs text-xs text-warning">
-                                                    ⚠️ Total tidak sama dengan target. Sesuaikan selisih nominal.
+                                        {(() => {
+                                            const adminVal = parseInt(adminFee) || 0;
+                                            const totalAdminFee = Math.max(0, contributionPreview.length - 1) * adminVal;
+                                            const totalWithAdmin = contributionPreview.reduce((a, b) => a + b, 0);
+                                            const totalPokok = totalWithAdmin - totalAdminFee;
+                                            return (
+                                                <div className="mt-md p-sm" style={{ background: 'var(--primary-bg)', borderRadius: 'var(--radius-md)' }}>
+                                                    <div className="flex justify-between items-center mb-xs">
+                                                        <span className="text-sm">Total Setoran Pokok:</span>
+                                                        <span className="font-semibold tabular-nums">{formatCurrency(totalPokok)}</span>
+                                                    </div>
+                                                    {totalAdminFee > 0 && (
+                                                        <div className="flex justify-between items-center mb-xs">
+                                                            <span className="text-sm text-muted">Total Biaya Admin ({contributionPreview.length - 1} anggota):</span>
+                                                            <span className="text-sm font-medium tabular-nums">+{formatCurrency(totalAdminFee)}</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="text-sm">Target Pencairan:</span>
+                                                        <span className="font-semibold tabular-nums">{formatCurrency(parseInt(targetAmount))}</span>
+                                                    </div>
+                                                    {Math.abs(totalPokok - parseInt(targetAmount)) > contributionPreview.length && (
+                                                        <div className="mt-xs text-xs text-warning">
+                                                            Total setoran pokok tidak sama dengan target. Sesuaikan selisih nominal.
+                                                        </div>
+                                                    )}
                                                 </div>
-                                            )}
-                                        </div>
+                                            );
+                                        })()}
                                     </>
                                 )}
                             </div>
@@ -635,8 +663,9 @@ const CreateArisan: React.FC = () => {
                         <div className="card card-body mb-md" style={{ borderColor: 'var(--primary)' }}>
                             <div className="flex items-center gap-sm mb-md">
                                 <Crown size={18} className="text-warning" />
-                                <span className="font-semibold">Ketua / Admin</span>
-                                <span className="badge badge-primary">Kamu</span>
+                                <span className="font-semibold">Ketua</span>
+                                <span className="badge badge-primary">Admin</span>
+                                <span className="badge badge-secondary">Kamu</span>
                             </div>
                             <div className="grid grid-cols-1 gap-sm">
                                 <input
@@ -667,8 +696,8 @@ const CreateArisan: React.FC = () => {
                                 </div>
                                 <p className="form-helper text-xs mt-xs">
                                     {mode === 'menurun'
-                                        ? '📊 Iuran dari simulasi (giliran ke-1)'
-                                        : '📊 Iuran tetap untuk semua anggota'}
+                                        ? 'Iuran dari simulasi giliran ke-1 (bebas biaya admin)'
+                                        : 'Iuran tetap untuk semua anggota'}
                                 </p>
                             </div>
                         </div>
