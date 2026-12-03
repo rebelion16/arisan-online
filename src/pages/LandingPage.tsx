@@ -67,24 +67,19 @@ const LandingPage: React.FC = () => {
             <section className="hero">
                 <div className="container">
                     <div className="animate-slide-up">
-                        <span className="badge badge-primary mb-md">
-                            Buku Arisan Digital
-                        </span>
                         <h1 className="hero-title">
-                            Arisan Jadi Rapi,<br />
-                            Transparan, & Nggak Ribet
+                            Arisan Jadi Rapi, Transparan, &amp; Terkelola
                         </h1>
                         <p className="hero-subtitle">
-                            Kelola arisan dengan mudah. Giliran jelas, setoran tercatat otomatis,
-                            dan semua anggota bisa pantau kapan saja.
+                            Catat setoran, pantau giliran, dan kelola kas arisan bersama anggota tanpa ribet.
                         </p>
                         <div className="hero-actions">
                             <button onClick={handleBuatArisan} className="btn btn-primary btn-lg">
-                                <Wallet size={20} />
+                                <Wallet size={18} />
                                 Buat Arisan
                             </button>
                             <button onClick={handleJoinArisan} className="btn btn-outline btn-lg">
-                                <Users size={20} />
+                                <Users size={18} />
                                 Join Arisan
                             </button>
                         </div>

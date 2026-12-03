@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Settings, Users, AlertTriangle, Shuffle, Play } from 'lucide-react';
+import { X, Settings, Users, AlertTriangle, Shuffle, Play, BarChart3 } from 'lucide-react';
 import type { Arisan, ArisanSettings, Member } from '../types';
 import { formatCurrency } from '../data/mockData';
 import { useToast } from '../context/ToastContext';
@@ -137,7 +137,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             >
                 {/* Header */}
                 <div className="modal-header">
-                    <h2 className="font-bold">⚙️ Pengaturan Arisan</h2>
+                    <h2 className="font-bold flex items-center gap-xs">
+                        <Settings size={18} className="text-primary-color" />
+                        Pengaturan Arisan
+                    </h2>
                     <button onClick={onClose} className="btn btn-ghost btn-icon">
                         <X size={20} />
                     </button>
@@ -368,8 +371,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                             </div>
 
                             {/* Statistics */}
-                            <div className="card card-body" style={{ background: 'var(--bg-secondary)' }}>
-                                <h4 className="font-semibold mb-md">📊 Statistik</h4>
+                            <div className="surface-subtle">
+                                <h4 className="font-semibold mb-md flex items-center gap-xs">
+                                    <BarChart3 size={16} className="text-primary-color" />
+                                    Statistik
+                                </h4>
                                 {(() => {
                                     const targetPerRound = arisan.mode === 'menurun' && arisan.targetAmount
                                         ? arisan.targetAmount

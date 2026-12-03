@@ -5,7 +5,8 @@ import {
     Clock, CheckCircle, AlertCircle, Crown,
     Share2, Copy, Phone, Plus, Trash2, Check,
     ChevronUp, ChevronDown, X, Upload, Download,
-    MessageCircle, Send, UserPlus, Image as ImageIcon
+    MessageCircle, Send, UserPlus, Image as ImageIcon,
+    Building2, Smartphone, CreditCard, Users, Target, FileText
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useArisan } from '../context/ArisanContext';
@@ -286,7 +287,7 @@ const ArisanDetail: React.FC = () => {
                 {activeTab === 'ringkasan' && (
                     <div className="animate-fade-in">
                         {/* Stats Grid */}
-                        <div className="grid grid-cols-3 gap-md mb-lg">
+                        <div className="grid grid-cols-3 stat-grid-responsive gap-sm mb-lg">
                             <div className="card stat-card">
                                 <div className="stat-value">
                                     {formatCurrency(arisan.mode === 'menurun' && arisan.targetAmount ? arisan.targetAmount : arisan.nominal)}
@@ -296,7 +297,7 @@ const ArisanDetail: React.FC = () => {
                                 </div>
                             </div>
                             <div className="card stat-card">
-                                <div className="stat-value">{arisan.period === 'mingguan' ? 'Minggu' : 'Bulan'}</div>
+                                <div className="stat-value">{arisan.period === 'mingguan' ? 'Mingguan' : 'Bulanan'}</div>
                                 <div className="stat-label">Periode</div>
                             </div>
                             <div className="card stat-card">
@@ -307,17 +308,25 @@ const ArisanDetail: React.FC = () => {
 
                         {/* Schedule Info */}
                         {arisan.period === 'bulanan' && (arisan.disbursementDate || arisan.paymentDeadline) && (
-                            <div className="card card-body mb-lg" style={{ background: 'var(--bg-secondary)' }}>
-                                <div className="grid grid-cols-2 gap-md text-center">
-                                    <div>
-                                        <div className="text-2xl mb-xs">📅</div>
-                                        <div className="font-semibold">Tanggal {arisan.disbursementDate || 1}</div>
-                                        <div className="text-sm text-muted">Pencairan</div>
+                            <div className="card card-body mb-lg">
+                                <div className="grid grid-cols-2 gap-md">
+                                    <div className="flex items-center gap-sm">
+                                        <div className="feature-icon" style={{ flexShrink: 0 }}>
+                                            <Calendar size={18} />
+                                        </div>
+                                        <div>
+                                            <div className="font-semibold text-sm">Tanggal {arisan.disbursementDate || 1}</div>
+                                            <div className="text-xs text-muted">Pencairan</div>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <div className="text-2xl mb-xs">⏰</div>
-                                        <div className="font-semibold">Tanggal {arisan.paymentDeadline || 25}</div>
-                                        <div className="text-sm text-muted">Batas Bayar</div>
+                                    <div className="flex items-center gap-sm">
+                                        <div className="feature-icon" style={{ flexShrink: 0, background: 'var(--warning-bg)', color: 'var(--warning)' }}>
+                                            <Clock size={18} />
+                                        </div>
+                                        <div>
+                                            <div className="font-semibold text-sm">Tanggal {arisan.paymentDeadline || 25}</div>
+                                            <div className="text-xs text-muted">Batas Bayar</div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -326,23 +335,29 @@ const ArisanDetail: React.FC = () => {
                         {/* Current Round Info */}
                         <div className="card card-body mb-lg">
                             <h3 className="font-semibold mb-md flex items-center gap-sm">
-                                <Calendar size={18} />
+                                <Calendar size={18} className="text-primary-color" />
                                 Pencairan Arisan ke-{arisan.currentRound}
                             </h3>
 
                             {currentWinner && (
-                                <div className="list-item" style={{ background: 'var(--primary-bg)', border: 'none' }}>
+                                <div className="surface-subtle flex items-center gap-md">
                                     <div className="avatar">
-                                        <Crown size={20} />
+                                        <Crown size={18} />
                                     </div>
-                                    <div className="list-item-content">
-                                        <div className="list-item-title">Giliran: {currentWinner.name}</div>
-                                        <div className="list-item-subtitle flex flex-col gap-xs">
+                                    <div className="flex-1">
+                                        <div className="font-semibold text-sm">Giliran: {currentWinner.name}</div>
+                                        <div className="text-xs text-secondary flex flex-col gap-xs mt-xs">
                                             {arisan.disbursementDate && (
-                                                <span>📅 Pencairan: Tanggal {arisan.disbursementDate} setiap {arisan.period === 'mingguan' ? 'minggu' : 'bulan'}</span>
+                                                <span className="flex items-center gap-xs">
+                                                    <Calendar size={12} />
+                                                    Pencairan: Tanggal {arisan.disbursementDate} setiap {arisan.period === 'mingguan' ? 'minggu' : 'bulan'}
+                                                </span>
                                             )}
                                             {arisan.dueDate && (
-                                                <span>⏰ Batas bayar: {formatShortDate(arisan.dueDate)}</span>
+                                                <span className="flex items-center gap-xs">
+                                                    <Clock size={12} />
+                                                    Batas bayar: {formatShortDate(arisan.dueDate)}
+                                                </span>
                                             )}
                                         </div>
                                     </div>
@@ -437,26 +452,28 @@ const ArisanDetail: React.FC = () => {
 
                                 {/* Rekening Admin untuk Transfer - show when pending, rejected, or no payment yet */}
                                 {arisan.paymentAccounts.length > 0 && (!currentPayment || currentPayment.status === 'pending' || currentPayment.status === 'rejected') && (
-                                    <div className="mt-md p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
-                                        <h4 className="text-sm font-semibold mb-sm">📋 Rekening Pembayaran</h4>
+                                    <div className="mt-md surface-subtle">
+                                        <h4 className="text-sm font-semibold mb-sm flex items-center gap-xs">
+                                            <CreditCard size={15} className="text-primary-color" />
+                                            Rekening Pembayaran
+                                        </h4>
                                         <div className="flex flex-col gap-sm">
                                             {arisan.paymentAccounts.filter(acc => acc.isActive).map(acc => (
-                                                <div key={acc.id} className="flex justify-between items-center text-sm p-sm" style={{ background: 'var(--bg-primary)', borderRadius: 'var(--radius-sm)' }}>
+                                                <div key={acc.id} className="flex justify-between items-center gap-sm text-sm p-sm" style={{ background: 'var(--bg-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                                                     <div className="flex-1">
                                                         <div className="flex items-center gap-xs font-semibold">
-                                                            <span>{acc.type === 'bank' ? '🏦' : '📱'}</span>
+                                                            {acc.type === 'bank' ? <Building2 size={14} /> : <Smartphone size={14} />}
                                                             <span>{acc.bankName}</span>
                                                         </div>
-                                                        <div className="text-base font-bold" style={{ fontFamily: 'monospace' }}>{acc.accountNumber}</div>
+                                                        <div className="text-base font-bold tabular-nums">{acc.accountNumber}</div>
                                                         <div className="text-xs text-muted">a.n. {acc.accountHolder}</div>
                                                     </div>
                                                     <button
                                                         onClick={() => {
                                                             navigator.clipboard.writeText(acc.accountNumber);
-                                                            showToast('Nomor rekening disalin! 📋', 'success');
+                                                            showToast('Nomor rekening disalin', 'success');
                                                         }}
                                                         className="btn btn-sm btn-secondary"
-                                                        style={{ padding: '8px 12px' }}
                                                         title="Salin Rekening"
                                                     >
                                                         <Copy size={14} />
@@ -542,14 +559,16 @@ const ArisanDetail: React.FC = () => {
                                 )}
 
                                 {currentPayment?.status === 'submitted' && (
-                                    <div className="mt-md p-sm text-center" style={{ background: 'rgba(234, 179, 8, 0.1)', borderRadius: 'var(--radius-md)' }}>
-                                        <span className="text-warning text-sm">⏳ Menunggu konfirmasi admin</span>
+                                    <div className="mt-md p-sm flex items-center justify-center gap-xs text-warning text-sm" style={{ background: 'var(--warning-bg)', borderRadius: 'var(--radius-md)' }}>
+                                        <Clock size={15} />
+                                        <span>Menunggu konfirmasi admin</span>
                                     </div>
                                 )}
 
                                 {(currentPayment?.status === 'approved' || currentPayment?.status === 'paid') && (
-                                    <div className="mt-md p-sm text-center" style={{ background: 'rgba(34, 197, 94, 0.1)', borderRadius: 'var(--radius-md)' }}>
-                                        <span className="text-success text-sm">✅ Pembayaran sudah lunas</span>
+                                    <div className="mt-md p-sm flex items-center justify-center gap-xs text-success text-sm" style={{ background: 'var(--success-bg)', borderRadius: 'var(--radius-md)' }}>
+                                        <CheckCircle size={15} />
+                                        <span>Pembayaran sudah lunas</span>
                                     </div>
                                 )}
                             </div>
@@ -591,7 +610,10 @@ const ArisanDetail: React.FC = () => {
                         {isAdmin && (
                             <div className="card card-body mb-lg">
                                 <div className="flex justify-between items-center mb-md">
-                                    <h3 className="font-semibold">💳 Rekening Pembayaran</h3>
+                                    <h3 className="font-semibold flex items-center gap-xs">
+                                        <CreditCard size={18} className="text-primary-color" />
+                                        Rekening Pembayaran
+                                    </h3>
                                     <button
                                         onClick={() => setShowAddAccount(!showAddAccount)}
                                         className="btn btn-sm btn-outline"
@@ -602,20 +624,22 @@ const ArisanDetail: React.FC = () => {
                                 </div>
 
                                 {showAddAccount && (
-                                    <div className="p-sm mb-md" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                                    <div className="surface-subtle mb-md">
                                         <div className="flex flex-col gap-sm">
                                             <div className="flex gap-sm">
                                                 <button
                                                     onClick={() => setNewAccount({ ...newAccount, type: 'bank' })}
                                                     className={`btn btn-sm ${newAccount.type === 'bank' ? 'btn-primary' : 'btn-secondary'}`}
                                                 >
-                                                    🏦 Bank
+                                                    <Building2 size={14} />
+                                                    Bank
                                                 </button>
                                                 <button
                                                     onClick={() => setNewAccount({ ...newAccount, type: 'ewallet' })}
                                                     className={`btn btn-sm ${newAccount.type === 'ewallet' ? 'btn-primary' : 'btn-secondary'}`}
                                                 >
-                                                    📱 E-Wallet
+                                                    <Smartphone size={14} />
+                                                    E-Wallet
                                                 </button>
                                             </div>
                                             <input
@@ -651,12 +675,15 @@ const ArisanDetail: React.FC = () => {
                                 ) : (
                                     <div className="flex flex-col gap-sm">
                                         {arisan.paymentAccounts.map(acc => (
-                                            <div key={acc.id} className="flex justify-between items-center p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
-                                                <div>
+                                            <div key={acc.id} className="surface-subtle flex justify-between items-center gap-sm">
+                                                <div className="flex-1">
                                                     <div className="flex items-center gap-xs">
-                                                        <span className="badge badge-secondary">{acc.type === 'bank' ? '🏦' : '📱'} {acc.bankName}</span>
+                                                        <span className="badge badge-secondary">
+                                                            {acc.type === 'bank' ? <Building2 size={12} /> : <Smartphone size={12} />}
+                                                            {acc.bankName}
+                                                        </span>
                                                     </div>
-                                                    <div className="text-sm font-semibold mt-xs">{acc.accountNumber}</div>
+                                                    <div className="text-sm font-semibold tabular-nums mt-xs">{acc.accountNumber}</div>
                                                     <div className="text-xs text-muted">a.n. {acc.accountHolder}</div>
                                                 </div>
                                                 <button
@@ -675,17 +702,20 @@ const ArisanDetail: React.FC = () => {
                         {/* Admin / Bendahara Panel: Pending Approvals */}
                         {canManagePayments && payments.filter(p => p.status === 'submitted').length > 0 && (
                             <div className="card card-body">
-                                <h3 className="font-semibold mb-md">⏳ Menunggu Konfirmasi</h3>
+                                <h3 className="font-semibold mb-md flex items-center gap-xs">
+                                    <Clock size={18} className="text-warning" />
+                                    Menunggu Konfirmasi
+                                </h3>
                                 <div className="flex flex-col gap-sm">
                                     {payments.filter(p => p.status === 'submitted').map(payment => {
                                         const member = arisan.members.find(m => m.id === payment.memberId || m.name === payment.memberId);
                                         const targetAcc = arisan.paymentAccounts.find(a => a.id === payment.paymentAccountId);
                                         return (
-                                            <div key={payment.id} className="p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
-                                                <div className="flex justify-between items-start gap-sm">
-                                                    <div>
+                                            <div key={payment.id} className="surface-subtle">
+                                                <div className="flex justify-between items-start gap-sm flex-wrap">
+                                                    <div className="flex-1">
                                                         <div className="font-semibold">{member?.name || payment.memberId}</div>
-                                                        <div className="text-sm text-muted">
+                                                        <div className="text-sm text-muted tabular-nums">
                                                             {formatCurrency(payment.amount)}
                                                             {payment.penaltyAmount ? ` + denda ${formatCurrency(payment.penaltyAmount)}` : ''}
                                                         </div>
@@ -693,7 +723,10 @@ const ArisanDetail: React.FC = () => {
                                                             <div className="text-xs text-muted">Ke: {targetAcc.bankName} ({targetAcc.accountNumber})</div>
                                                         )}
                                                         {payment.note && (
-                                                            <div className="text-xs text-secondary mt-xs">📝 {payment.note}</div>
+                                                            <div className="text-xs text-secondary mt-xs flex items-center gap-xs">
+                                                                <FileText size={12} />
+                                                                {payment.note}
+                                                            </div>
                                                         )}
                                                     </div>
                                                     <div className="flex gap-xs">
@@ -794,16 +827,17 @@ const ArisanDetail: React.FC = () => {
 
                         {arisan.members.length === 0 ? (
                             <div className="empty-state">
-                                <div className="empty-state-icon">👥</div>
+                                <div className="empty-state-icon">
+                                    <Users size={24} />
+                                </div>
                                 <p className="empty-state-title">Belum Ada Anggota</p>
                                 <p className="empty-state-desc">Bagikan link undangan untuk menambah anggota</p>
                             </div>
                         ) : (
                             <div className="flex flex-col gap-sm">
-                                {arisan.members
+                                {[...arisan.members]
                                     .sort((a, b) => a.turnOrder - b.turnOrder)
                                     .map(member => {
-                                        // Match payment by id OR name (legacy data uses name as memberId)
                                         const payment = payments.find(p =>
                                             p.memberId === member.id || p.memberId === member.name
                                         );
@@ -812,73 +846,79 @@ const ArisanDetail: React.FC = () => {
                                         return (
                                             <div
                                                 key={member.id}
-                                                className="card list-item"
+                                                className="member-card"
                                                 style={isCurrentUser ? { borderColor: 'var(--primary)' } : undefined}
                                             >
-                                                <div className="avatar">
-                                                    {member.turnOrder}
-                                                </div>
-                                                <div className="list-item-content">
-                                                    <div className="list-item-title flex items-center gap-sm">
-                                                        {member.name}
-                                                        {isCurrentUser && <span className="text-xs text-muted">(Kamu)</span>}
-                                                        {member.role === 'ketua' && <Crown size={14} className="text-warning" />}
+                                                <div className="member-card-top">
+                                                    <div className="member-card-identity">
+                                                        <div className="avatar avatar-sm">
+                                                            {member.turnOrder}
+                                                        </div>
+                                                        <div className="flex-1">
+                                                            <div className="font-semibold text-sm flex items-center flex-wrap gap-xs">
+                                                                <span>{member.name}</span>
+                                                                {isCurrentUser && <span className="text-xs text-muted">(Kamu)</span>}
+                                                                {member.role === 'ketua' && <Crown size={13} className="text-warning" />}
+                                                            </div>
+                                                        </div>
                                                     </div>
-                                                    <div className="list-item-subtitle flex items-center gap-sm">
+                                                    {payment && getPaymentStatusBadge(payment)}
+                                                </div>
+
+                                                <div className="member-card-bottom">
+                                                    <div className="flex items-center flex-wrap gap-sm text-xs text-secondary">
                                                         <span className="badge badge-secondary">{member.role}</span>
-                                                        <span className="text-xs">{formatCurrency(member.contributionAmount)}</span>
+                                                        <span className="font-semibold tabular-nums">{formatCurrency(member.contributionAmount)}</span>
                                                         {member.phone && (
-                                                            <a href={`tel:${member.phone}`} className="flex items-center gap-xs">
+                                                            <a href={`tel:${member.phone}`} className="flex items-center gap-xs text-muted">
                                                                 <Phone size={12} />
+                                                                <span>{member.phone}</span>
                                                             </a>
                                                         )}
                                                     </div>
-                                                </div>
-                                                <div className="flex items-center gap-xs">
-                                                    {payment && getPaymentStatusBadge(payment)}
-                                                    {/* Admin / Bendahara: WhatsApp reminder for unpaid members */}
-                                                    {canManagePayments && member.phone && (!payment || payment.status === 'pending' || payment.status === 'overdue' || payment.status === 'rejected') && (
-                                                        <button
-                                                            onClick={() => handleRemindWhatsApp(member.name, member.phone, member.contributionAmount)}
-                                                            className="btn btn-ghost btn-sm text-success"
-                                                            style={{ padding: '4px 6px' }}
-                                                            title="Kirim Pengingat WhatsApp"
-                                                        >
-                                                            <MessageCircle size={15} />
-                                                        </button>
-                                                    )}
-                                                    {/* Admin / Bendahara: Confirm payment button for submitted status */}
-                                                    {canManagePayments && payment?.status === 'submitted' && (
-                                                        <button
-                                                            onClick={() => handleApprovePayment(payment.memberId)}
-                                                            className="btn btn-sm btn-primary"
-                                                            style={{ padding: '4px 8px' }}
-                                                            title="Konfirmasi Setoran"
-                                                        >
-                                                            <Check size={14} />
-                                                        </button>
-                                                    )}
-                                                    {/* Admin: Reorder buttons */}
-                                                    {isAdmin && (
-                                                        <div className="flex flex-col">
+
+                                                    <div className="flex items-center gap-xs">
+                                                        {canManagePayments && member.phone && (!payment || payment.status === 'pending' || payment.status === 'overdue' || payment.status === 'rejected') && (
                                                             <button
-                                                                onClick={() => updateMemberOrder(arisan.id, member.id, 'up')}
-                                                                className="btn btn-ghost btn-sm"
-                                                                style={{ padding: '2px' }}
-                                                                disabled={member.turnOrder === 1}
+                                                                onClick={() => handleRemindWhatsApp(member.name, member.phone, member.contributionAmount)}
+                                                                className="btn btn-secondary btn-sm text-success"
+                                                                title="Kirim Pengingat WhatsApp"
                                                             >
-                                                                <ChevronUp size={14} />
+                                                                <MessageCircle size={14} />
+                                                                WA
                                                             </button>
+                                                        )}
+                                                        {canManagePayments && payment?.status === 'submitted' && (
                                                             <button
-                                                                onClick={() => updateMemberOrder(arisan.id, member.id, 'down')}
-                                                                className="btn btn-ghost btn-sm"
-                                                                style={{ padding: '2px' }}
-                                                                disabled={member.turnOrder === arisan.members.length}
+                                                                onClick={() => handleApprovePayment(payment.memberId)}
+                                                                className="btn btn-primary btn-sm"
+                                                                title="Konfirmasi Setoran"
                                                             >
-                                                                <ChevronDown size={14} />
+                                                                <Check size={14} />
+                                                                Setujui
                                                             </button>
-                                                        </div>
-                                                    )}
+                                                        )}
+                                                        {isAdmin && (
+                                                            <div className="flex gap-xs">
+                                                                <button
+                                                                    onClick={() => updateMemberOrder(arisan.id, member.id, 'up')}
+                                                                    className="btn btn-ghost btn-icon btn-sm"
+                                                                    disabled={member.turnOrder === 1}
+                                                                    title="Naikkan urutan"
+                                                                >
+                                                                    <ChevronUp size={15} />
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => updateMemberOrder(arisan.id, member.id, 'down')}
+                                                                    className="btn btn-ghost btn-icon btn-sm"
+                                                                    disabled={member.turnOrder === arisan.members.length}
+                                                                    title="Turunkan urutan"
+                                                                >
+                                                                    <ChevronDown size={15} />
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
                                         );
@@ -925,17 +965,19 @@ const ArisanDetail: React.FC = () => {
 
                                     return (
                                         <div key={round.id} className="card card-body">
-                                            <div className="flex justify-between items-start mb-sm">
+                                            <div className="flex justify-between items-start gap-sm mb-sm">
                                                 <div>
                                                     <h4 className="font-semibold">Pencairan Arisan ke-{round.roundNumber}</h4>
-                                                    <div className="flex flex-col gap-xs">
+                                                    <div className="flex flex-col gap-xs mt-xs">
                                                         {arisan.disbursementDate && (
-                                                            <p className="text-sm text-muted">
-                                                                📅 Pencairan: Tanggal {arisan.disbursementDate}
+                                                            <p className="text-xs text-muted flex items-center gap-xs">
+                                                                <Calendar size={12} />
+                                                                Pencairan: Tanggal {arisan.disbursementDate}
                                                             </p>
                                                         )}
-                                                        <p className="text-sm text-muted">
-                                                            ⏰ Batas bayar: {formatDate(round.dueDate)}
+                                                        <p className="text-xs text-muted flex items-center gap-xs">
+                                                            <Clock size={12} />
+                                                            Batas bayar: {formatDate(round.dueDate)}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -946,23 +988,30 @@ const ArisanDetail: React.FC = () => {
                                                 )}
                                             </div>
 
-                                            <div className="list-item" style={{ background: 'var(--bg-secondary)', border: 'none' }}>
+                                            <div className="surface-subtle flex items-center gap-md">
                                                 <div className="avatar avatar-sm">
                                                     <Crown size={14} />
                                                 </div>
-                                                <div className="list-item-content">
-                                                    <div className="text-sm font-medium">🎉 Penerima: {round.winnerName}</div>
-                                                    <div className="text-xs text-muted flex flex-col gap-xs">
-                                                        <div className="flex gap-xs items-center">
-                                                            <span>💰 Terkumpul:</span>
+                                                <div className="flex-1">
+                                                    <div className="text-sm font-semibold">Penerima: {round.winnerName}</div>
+                                                    <div className="text-xs text-muted flex flex-col gap-xs mt-xs tabular-nums">
+                                                        <div className="flex flex-wrap gap-xs items-center">
+                                                            <Wallet size={12} />
+                                                            <span>Terkumpul:</span>
                                                             <span className={totalCollected >= targetAmount ? 'text-success font-semibold' : 'text-warning font-semibold'}>
                                                                 {formatCurrency(totalCollected)}
                                                             </span>
-                                                            <span className="text-muted">({roundPayments.length}/{arisan.totalMembers} lunas)</span>
+                                                            <span>({roundPayments.length}/{arisan.totalMembers} lunas)</span>
                                                         </div>
-                                                        <span>🎯 Target: {formatCurrency(targetAmount)}</span>
+                                                        <span className="flex items-center gap-xs">
+                                                            <Target size={12} />
+                                                            Target: {formatCurrency(targetAmount)}
+                                                        </span>
                                                         {round.disbursedAt && (
-                                                            <span className="text-success">✅ Dana sudah dicairkan</span>
+                                                            <span className="text-success flex items-center gap-xs">
+                                                                <CheckCircle size={12} />
+                                                                Dana sudah dicairkan
+                                                            </span>
                                                         )}
                                                     </div>
                                                 </div>

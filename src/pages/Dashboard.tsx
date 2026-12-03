@@ -59,39 +59,39 @@ const Dashboard: React.FC = () => {
 
             <main className="container py-lg">
                 {/* Greeting */}
-                <div className="mb-xl animate-slide-up">
+                <div className="mb-lg animate-slide-up">
                     <h1 className="text-2xl font-bold">
-                        👋 Hai, {user?.name || 'User'}!
+                        Hai, {user?.name || 'User'}
                     </h1>
-                    <p className="text-muted mt-xs">
+                    <p className="text-sm text-secondary mt-xs">
                         {activeArisans.length > 0
                             ? `Kamu punya ${activeArisans.length} arisan aktif`
-                            : 'Belum ada arisan. Yuk mulai!'}
+                            : 'Belum ada arisan. Mulai buat atau gabung arisan.'}
                     </p>
                 </div>
 
                 {/* Quick Actions */}
-                <div className="grid grid-cols-2 gap-md mb-xl animate-slide-up" style={{ animationDelay: '0.1s' }}>
+                <div className="grid grid-cols-2 gap-md mb-xl animate-slide-up" style={{ animationDelay: '0.05s' }}>
                     <button
                         onClick={() => navigate('/create')}
-                        className="card card-body flex flex-col items-center gap-sm py-lg"
-                        style={{ border: '2px dashed var(--primary)', background: 'var(--primary-bg)' }}
+                        className="card card-body flex flex-col items-center gap-sm"
+                        style={{ borderColor: 'var(--primary)', background: 'var(--primary-bg)', cursor: 'pointer' }}
                     >
                         <div className="avatar" style={{ background: 'var(--primary)' }}>
-                            <Plus size={24} />
+                            <Plus size={20} />
                         </div>
-                        <span className="font-semibold text-primary-color">Buat Arisan</span>
+                        <span className="text-sm font-semibold text-primary-color">Buat Arisan</span>
                     </button>
 
                     <button
                         onClick={() => navigate('/join')}
-                        className="card card-body flex flex-col items-center gap-sm py-lg"
-                        style={{ border: '2px dashed var(--border)' }}
+                        className="card card-body flex flex-col items-center gap-sm"
+                        style={{ cursor: 'pointer' }}
                     >
-                        <div className="avatar" style={{ background: 'var(--text-muted)' }}>
-                            <LinkIcon size={24} />
+                        <div className="avatar" style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}>
+                            <LinkIcon size={20} />
                         </div>
-                        <span className="font-semibold">Join Arisan</span>
+                        <span className="text-sm font-semibold">Join Arisan</span>
                     </button>
                 </div>
 
@@ -126,34 +126,34 @@ const Dashboard: React.FC = () => {
                                                 {arisan.name.charAt(0).toUpperCase()}
                                             </div>
                                             <div className="list-item-content">
-                                                <div className="list-item-title flex items-center gap-sm">
-                                                    {arisan.name}
+                                                <div className="list-item-title">
+                                                    <span>{arisan.name}</span>
                                                     {isUserAdmin(arisan) && (
                                                         <Crown size={14} className="text-warning" />
                                                     )}
                                                 </div>
-                                                <div className="list-item-subtitle flex items-center gap-md">
+                                                <div className="list-item-subtitle tabular-nums">
                                                     <span className="flex items-center gap-xs">
-                                                        <Wallet size={14} />
+                                                        <Wallet size={13} />
                                                         {formatCurrency(arisan.nominal)}
                                                     </span>
                                                     <span className="flex items-center gap-xs">
-                                                        <Users size={14} />
+                                                        <Users size={13} />
                                                         {arisan.members.length}/{arisan.totalMembers}
                                                     </span>
                                                     <span className="flex items-center gap-xs">
-                                                        <Calendar size={14} />
+                                                        <Calendar size={13} />
                                                         {arisan.period === 'mingguan' ? 'Mingguan' : 'Bulanan'}
                                                     </span>
                                                 </div>
                                             </div>
-                                            <div className="flex flex-col items-end gap-xs">
+                                            <div className="flex items-center gap-sm" style={{ flexShrink: 0 }}>
                                                 {getUserTurnOrder(arisan) && (
                                                     <span className="badge badge-primary">
-                                                        Giliran ke-{getUserTurnOrder(arisan)}
+                                                        Ke-{getUserTurnOrder(arisan)}
                                                     </span>
                                                 )}
-                                                <ArrowRight size={20} className="text-muted" />
+                                                <ArrowRight size={18} className="text-muted" />
                                             </div>
                                         </Link>
                                     ))}

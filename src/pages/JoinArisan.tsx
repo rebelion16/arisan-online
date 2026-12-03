@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
     Wallet, Users, Calendar, ArrowLeft,
-    UserPlus, Loader2, AlertCircle
+    UserPlus, Loader2, AlertCircle, Building2, Smartphone
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useArisan } from '../context/ArisanContext';
@@ -223,16 +223,16 @@ const JoinArisan: React.FC = () => {
                         ) : (
                             <>
                                 <div className="text-center mb-lg">
-                                    <div className="avatar avatar-lg mx-auto mb-md" style={{ margin: '0 auto', marginBottom: 'var(--space-md)', background: 'var(--success)' }}>
-                                        🎉
+                                    <div className="avatar avatar-lg mx-auto mb-md" style={{ margin: '0 auto', marginBottom: 'var(--space-md)', background: 'var(--primary)' }}>
+                                        <Users size={24} />
                                     </div>
-                                    <h1 className="text-xl font-bold">Kamu Diundang!</h1>
-                                    <p className="text-sm text-muted mt-sm">
+                                    <h1 className="text-xl font-bold">Kamu Diundang</h1>
+                                    <p className="text-sm text-muted mt-xs">
                                         Gabung arisan berikut
                                     </p>
                                 </div>
 
-                                <div className="card card-body mb-lg" style={{ background: 'var(--bg-secondary)' }}>
+                                <div className="surface-subtle mb-lg">
                                     <h2 className="text-lg font-bold mb-md text-center">{arisan.name}</h2>
 
                                     <div className="flex flex-col gap-sm">
@@ -338,7 +338,7 @@ const JoinArisan: React.FC = () => {
                                             </div>
                                             <p className="form-helper">
                                                 {arisan.mode === 'menurun'
-                                                    ? '📊 Otomatis berdasarkan giliran'
+                                                    ? 'Otomatis berdasarkan giliran'
                                                     : `Nominal standar: ${formatCurrency(arisan.nominal)}`}
                                             </p>
                                         </div>
@@ -349,11 +349,14 @@ const JoinArisan: React.FC = () => {
                                                 <label className="form-label mb-sm">Rekening Pembayaran Admin</label>
                                                 <div className="flex flex-col gap-xs">
                                                     {arisan.paymentAccounts.filter(acc => acc.isActive).map(acc => (
-                                                        <div key={acc.id} className="p-sm" style={{ background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)' }}>
-                                                            <div className="flex items-center gap-sm">
-                                                                <span className="badge badge-secondary">{acc.type === 'bank' ? '🏦' : '📱'} {acc.bankName}</span>
+                                                        <div key={acc.id} className="surface-subtle">
+                                                            <div className="flex items-center gap-xs">
+                                                                <span className="badge badge-secondary">
+                                                                    {acc.type === 'bank' ? <Building2 size={12} /> : <Smartphone size={12} />}
+                                                                    {acc.bankName}
+                                                                </span>
                                                             </div>
-                                                            <div className="text-sm font-semibold mt-xs">{acc.accountNumber}</div>
+                                                            <div className="text-sm font-semibold tabular-nums mt-xs">{acc.accountNumber}</div>
                                                             <div className="text-xs text-muted">a.n. {acc.accountHolder}</div>
                                                         </div>
                                                     ))}
