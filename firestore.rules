@@ -16,15 +16,15 @@ service cloud.firestore {
       allow write: if isSignedIn() && request.auth.uid == userId;
     }
 
-    // Arisans: readable by signed-in users (needed for invite code lookup), writable by owner
+    // Arisans: readable for invite preview, writable by owner
     match /arisans/{arisanId} {
-      allow read: if isSignedIn();
+      allow read: if true;
       allow create: if isSignedIn() && request.resource.data.createdBy == request.auth.uid;
       allow update, delete: if isArisanOwner(arisanId);
 
-      // Members subcollection: readable by signed-in users, joinable by self, managed by owner
+      // Members subcollection: readable for invite preview, joinable by self, managed by owner
       match /members/{memberId} {
-        allow read: if isSignedIn();
+        allow read: if true;
         allow create: if isArisanOwner(arisanId) ||
           (isSignedIn() && request.resource.data.userId == request.auth.uid);
         allow update, delete: if isArisanOwner(arisanId);
