@@ -43,7 +43,11 @@ const Dashboard: React.FC = () => {
                         <span>Arisan Online</span>
                     </Link>
                     <div className="flex gap-sm">
-                        <button className="btn btn-ghost btn-icon" title="Pengaturan">
+                        <button
+                            onClick={() => navigate('/settings')}
+                            className="btn btn-ghost btn-icon"
+                            title="Pengaturan"
+                        >
                             <Settings size={20} />
                         </button>
                         <button className="btn btn-ghost btn-icon" onClick={handleLogout} title="Keluar">

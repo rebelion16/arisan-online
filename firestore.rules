@@ -1,0 +1,60 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isArisanOwner(arisanId) {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/arisans/$(arisanId)).data.createdBy == request.auth.uid;
+    }
+
+    // User profiles: readable by signed-in users, writable only by the user themselves
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Arisans: readable by signed-in users (needed for invite code lookup), writable by owner
+    match /arisans/{arisanId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if isArisanOwner(arisanId);
+
+      // Members subcollection: readable by signed-in users, joinable by self, managed by owner
+      match /members/{memberId} {
+        allow read: if isSignedIn();
+        allow create: if isArisanOwner(arisanId) ||
+          (isSignedIn() && request.resource.data.userId == request.auth.uid);
+        allow update, delete: if isArisanOwner(arisanId);
+      }
+    }
+
+    // Memberships index
+    match /memberships/{membershipId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() &&
+        (request.resource.data.userId == request.auth.uid ||
+         isArisanOwner(request.resource.data.arisanId));
+      allow delete: if isSignedIn() &&
+        (resource.data.userId == request.auth.uid ||
+         isArisanOwner(resource.data.arisanId));
+    }
+
+    // Payments: readable by signed-in users, writable by member (submit) or owner/bendahara
+    match /payments/{paymentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && isArisanOwner(resource.data.arisanId);
+    }
+
+    // Rounds: readable by signed-in users, managed by owner
+    match /rounds/{roundId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn() &&
+        isArisanOwner(request.resource != null ? request.resource.data.arisanId : resource.data.arisanId);
+    }
+  }
+}

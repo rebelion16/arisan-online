@@ -1,21 +1,29 @@
 import React, { createContext, useContext, useState, type ReactNode, useEffect, useCallback } from 'react';
-import {
-    collection,
-    doc,
-    getDoc,
-    getDocs,
-    addDoc,
-    updateDoc,
-    deleteDoc,
-    query,
-    where,
-    Timestamp,
-    serverTimestamp,
-    writeBatch,
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import type { Arisan, Member, Payment, Round, CreateArisanFormData, PaymentAccount, ArisanSettings, DrawRecord } from '../types';
 import { useAuth } from './AuthContext';
+import {
+    fetchUserArisansData,
+    getArisanByInviteCode as fetchArisanByInviteCode,
+    createArisanInDb,
+    deleteArisanInDb,
+    updateArisanInDb,
+    updateArisanSettingsInDb,
+    joinArisanInDb,
+    updateMemberOrderInDb,
+    removeMemberInDb,
+    updateMemberRoleInDb,
+    saveDrawOrderInDb,
+    completeRoundAndAdvanceInDb,
+    calculateNextDueDate,
+    submitPaymentInDb,
+    approvePaymentInDb,
+    rejectPaymentInDb,
+    disburseRoundInDb,
+    addMemberManuallyInDb,
+    subscribePaymentsAndRounds,
+    updatePaymentAccountsInDb,
+    type SubmitPaymentPayload,
+} from '../lib/firestore';
 
 interface ArisanContextType {
     arisans: Arisan[];
@@ -33,14 +41,23 @@ interface ArisanContextType {
     deleteArisan: (arisanId: string) => Promise<void>;
     updateArisan: (arisanId: string, data: Partial<Arisan>) => Promise<void>;
     updateSettings: (arisanId: string, settings: Partial<ArisanSettings>) => Promise<void>;
-    joinArisan: (inviteCode: string, contributionAmount?: number, name?: string, phone?: string) => Promise<boolean>;
+    joinArisan: (
+        inviteCode: string,
+        contributionAmount?: number,
+        name?: string,
+        phone?: string,
+        turnOrder?: number
+    ) => Promise<boolean>;
     updateMemberOrder: (arisanId: string, memberId: string, direction: 'up' | 'down') => Promise<void>;
     removeMember: (arisanId: string, memberId: string) => Promise<void>;
+    addMemberManually: (arisanId: string, member: Omit<Member, 'id' | 'joinedAt'>) => Promise<boolean>;
     updateMemberRole: (arisanId: string, memberId: string, role: Member['role']) => Promise<void>;
     randomDrawOrder: (arisanId: string) => Promise<DrawRecord | null>;
     startNewRound: (arisanId: string) => Promise<void>;
-    submitPayment: (arisanId: string, memberId: string, round: number) => Promise<boolean>;
+    disburseRound: (arisanId: string, roundNumber: number, note?: string) => Promise<boolean>;
+    submitPayment: (arisanId: string, memberId: string, round: number, payload?: SubmitPaymentPayload) => Promise<boolean>;
     approvePayment: (arisanId: string, memberId: string, round: number) => Promise<boolean>;
+    rejectPayment: (arisanId: string, memberId: string, round: number, reason: string) => Promise<boolean>;
     confirmPayment: (arisanId: string, memberId: string, round: number) => Promise<boolean>;
     getPaymentsByRound: (arisanId: string, round: number) => Payment[];
     getRoundHistory: (arisanId: string) => Round[];
@@ -51,32 +68,7 @@ interface ArisanContextType {
 
 const ArisanContext = createContext<ArisanContextType | undefined>(undefined);
 
-// Helper functions
-const toDate = (timestamp: Timestamp | Date | undefined | null): Date => {
-    if (!timestamp) return new Date();
-    if (timestamp instanceof Timestamp) return timestamp.toDate();
-    return timestamp;
-};
-
-const generateId = () => `id-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
-const generateInviteCode = (): string => {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    let code = '';
-    for (let i = 0; i < 6; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return code;
-};
-
-const defaultSettings: ArisanSettings = {
-    penaltyEnabled: false,
-    penaltyType: 'percentage',
-    penaltyAmount: 0,
-    reminderEnabled: true,
-    reminderDays: [-3, -1, 0],
-    reminderTime: '09:00',
-};
+const generateId = () => `id-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 
 export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
     const { user } = useAuth();
@@ -86,108 +78,21 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const [currentArisan, setCurrentArisan] = useState<Arisan | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    // Fetch user's arisans from Firestore
     const fetchUserArisans = useCallback(async () => {
         if (!user) {
             setArisans([]);
+            setPayments([]);
+            setRounds([]);
             setIsLoading(false);
             return;
         }
 
         setIsLoading(true);
         try {
-            // Get arisans created by user
-            const createdQuery = query(collection(db, 'arisans'), where('createdBy', '==', user.id));
-            const createdSnap = await getDocs(createdQuery);
-
-            const arisanList: Arisan[] = [];
-
-            for (const docSnap of createdSnap.docs) {
-                const data = docSnap.data();
-                // Get members subcollection
-                const membersSnap = await getDocs(collection(db, 'arisans', docSnap.id, 'members'));
-                const members: Member[] = membersSnap.docs.map(m => ({
-                    id: m.id,
-                    ...m.data(),
-                    joinedAt: toDate(m.data().joinedAt),
-                })) as Member[];
-
-                arisanList.push({
-                    id: docSnap.id,
-                    ...data,
-                    createdAt: toDate(data.createdAt),
-                    dueDate: data.dueDate ? toDate(data.dueDate) : undefined,
-                    members,
-                    paymentAccounts: data.paymentAccounts || [],
-                    settings: data.settings || defaultSettings,
-                } as Arisan);
-            }
-
-            // Get arisans where user is a member
-            const memberQuery = query(collection(db, 'memberships'), where('userId', '==', user.id));
-            const memberSnap = await getDocs(memberQuery);
-
-            for (const memberDoc of memberSnap.docs) {
-                const arisanId = memberDoc.data().arisanId;
-                if (!arisanList.find(a => a.id === arisanId)) {
-                    const arisanDoc = await getDoc(doc(db, 'arisans', arisanId));
-                    if (arisanDoc.exists()) {
-                        const data = arisanDoc.data();
-                        const membersSnap = await getDocs(collection(db, 'arisans', arisanId, 'members'));
-                        const members: Member[] = membersSnap.docs.map(m => ({
-                            id: m.id,
-                            ...m.data(),
-                            joinedAt: toDate(m.data().joinedAt),
-                        })) as Member[];
-
-                        arisanList.push({
-                            id: arisanDoc.id,
-                            ...data,
-                            createdAt: toDate(data.createdAt),
-                            dueDate: data.dueDate ? toDate(data.dueDate) : undefined,
-                            members,
-                            paymentAccounts: data.paymentAccounts || [],
-                            settings: data.settings || defaultSettings,
-                        } as Arisan);
-                    }
-                }
-            }
-
-            setArisans(arisanList);
-
-            // Fetch ALL payments for user's arisans (not just user's payments)
-            // This allows admin to see all payments from all members
-            const paymentsList: Payment[] = [];
-            for (const arisan of arisanList) {
-                const paymentsQuery = query(collection(db, 'payments'), where('arisanId', '==', arisan.id));
-                const paymentsSnap = await getDocs(paymentsQuery);
-                paymentsSnap.docs.forEach(p => {
-                    paymentsList.push({
-                        id: p.id,
-                        ...p.data(),
-                        submittedAt: p.data().submittedAt ? toDate(p.data().submittedAt) : undefined,
-                        approvedAt: p.data().approvedAt ? toDate(p.data().approvedAt) : undefined,
-                        paidAt: p.data().paidAt ? toDate(p.data().paidAt) : undefined,
-                    } as Payment);
-                });
-            }
-            setPayments(paymentsList);
-
-            // Fetch rounds for user's arisans
-            const roundsList: Round[] = [];
-            for (const arisan of arisanList) {
-                const roundsQuery = query(collection(db, 'rounds'), where('arisanId', '==', arisan.id));
-                const roundsSnap = await getDocs(roundsQuery);
-                roundsSnap.docs.forEach(r => {
-                    roundsList.push({
-                        id: r.id,
-                        ...r.data(),
-                        dueDate: toDate(r.data().dueDate),
-                        completedAt: r.data().completedAt ? toDate(r.data().completedAt) : undefined,
-                    } as Round);
-                });
-            }
-            setRounds(roundsList);
+            const data = await fetchUserArisansData(user.id);
+            setArisans(data.arisans);
+            setPayments(data.payments);
+            setRounds(data.rounds);
         } catch (error) {
             console.error('Error fetching arisans:', error);
         } finally {
@@ -199,6 +104,29 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         fetchUserArisans();
     }, [fetchUserArisans]);
 
+    // Realtime listeners for payments & rounds of user's arisans
+    const arisanIdsKey = arisans.map(a => a.id).sort().join(',');
+    useEffect(() => {
+        if (!arisanIdsKey) return;
+        const ids = arisanIdsKey.split(',');
+        const unsubscribe = subscribePaymentsAndRounds(
+            ids,
+            (arisanId, updatedPayments) => {
+                setPayments(prev => [
+                    ...prev.filter(p => p.arisanId !== arisanId),
+                    ...updatedPayments,
+                ]);
+            },
+            (arisanId, updatedRounds) => {
+                setRounds(prev => [
+                    ...prev.filter(r => r.arisanId !== arisanId),
+                    ...updatedRounds,
+                ]);
+            }
+        );
+        return () => unsubscribe();
+    }, [arisanIdsKey]);
+
     const refreshArisans = async () => {
         await fetchUserArisans();
     };
@@ -208,28 +136,7 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     };
 
     const getArisanByInviteCode = async (code: string): Promise<Arisan | null> => {
-        const q = query(collection(db, 'arisans'), where('inviteCode', '==', code.toUpperCase()));
-        const snapshot = await getDocs(q);
-        if (snapshot.empty) return null;
-
-        const docSnap = snapshot.docs[0];
-        const data = docSnap.data();
-        const membersSnap = await getDocs(collection(db, 'arisans', docSnap.id, 'members'));
-        const members: Member[] = membersSnap.docs.map(m => ({
-            id: m.id,
-            ...m.data(),
-            joinedAt: toDate(m.data().joinedAt),
-        })) as Member[];
-
-        return {
-            id: docSnap.id,
-            ...data,
-            createdAt: toDate(data.createdAt),
-            dueDate: data.dueDate ? toDate(data.dueDate) : undefined,
-            members,
-            paymentAccounts: data.paymentAccounts || [],
-            settings: data.settings || defaultSettings,
-        } as Arisan;
+        return fetchArisanByInviteCode(code);
     };
 
     const getUserArisans = (): Arisan[] => {
@@ -238,168 +145,20 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     const createArisan = async (data: CreateArisanFormData): Promise<Arisan> => {
         if (!user) throw new Error('User not authenticated');
-
-        const inviteCode = generateInviteCode();
-
-        // Calculate due date based on payment deadline
-        const dueDate = new Date();
-        if (data.period === 'mingguan') {
-            // Weekly: next week same day
-            dueDate.setDate(dueDate.getDate() + 7);
-        } else {
-            // Monthly: paymentDeadline of next month
-            const paymentDay = data.paymentDeadline || 25;
-            dueDate.setMonth(dueDate.getMonth() + 1);
-            dueDate.setDate(Math.min(paymentDay, new Date(dueDate.getFullYear(), dueDate.getMonth() + 1, 0).getDate()));
-        }
-
-        // Create arisan document
-        const arisanRef = await addDoc(collection(db, 'arisans'), {
-            name: data.name,
-            nominal: data.nominal,
-            period: data.period,
-            totalMembers: data.totalMembers,
-            currentRound: 1,
-            status: 'aktif',
-            turnMethod: data.turnMethod,
-            mode: data.mode || 'tetap',
-            targetAmount: data.targetAmount || null,
-            selisihPeriod: data.selisihPeriod || null,
-            selisihPerPeriod: data.selisihPerPeriod || null,
-            adminFee: data.adminFee || 0,
-            inviteCode,
-            dueDate: Timestamp.fromDate(dueDate),
-            disbursementDate: data.disbursementDate || 1,
-            paymentDeadline: data.paymentDeadline || 25,
-            createdBy: user.id,
-            createdAt: serverTimestamp(),
-            paymentAccounts: data.paymentAccounts || [],
-            settings: defaultSettings,
-        });
-
-        // Add members as subcollection
-        for (const member of data.members) {
-            await addDoc(collection(db, 'arisans', arisanRef.id, 'members'), {
-                name: member.name,
-                phone: member.phone || '',
-                role: member.role,
-                turnOrder: member.turnOrder,
-                contributionAmount: member.contributionAmount || data.nominal,
-                userId: member.role === 'ketua' ? user.id : null,
-                status: 'active',
-                joinedAt: serverTimestamp(),
-            });
-
-            // Add to memberships collection for querying
-            if (member.role === 'ketua') {
-                await addDoc(collection(db, 'memberships'), {
-                    userId: user.id,
-                    arisanId: arisanRef.id,
-                    joinedAt: serverTimestamp(),
-                });
-            }
-        }
-
-        // Create first round
-        const winner = data.members.find(m => m.turnOrder === 1);
-        await addDoc(collection(db, 'rounds'), {
-            arisanId: arisanRef.id,
-            roundNumber: 1,
-            winnerId: winner?.name || '',
-            winnerName: winner?.name || '',
-            dueDate: Timestamp.fromDate(dueDate),
-            totalCollected: 0,
-            payments: [],
-        });
-
-        // Create pending payments for all members
-        for (const member of data.members) {
-            await addDoc(collection(db, 'payments'), {
-                arisanId: arisanRef.id,
-                memberId: member.name, // Using name as we don't have member IDs yet
-                round: 1,
-                amount: member.contributionAmount || data.nominal,
-                status: 'pending',
-                userId: member.role === 'ketua' ? user.id : null,
-            });
-        }
-
-        // Refresh and return
+        const created = await createArisanInDb(user.id, data);
         await fetchUserArisans();
-        const newArisan = arisans.find(a => a.id === arisanRef.id);
-        if (!newArisan) {
-            // Return a minimal arisan object if not found in state yet
-            return {
-                id: arisanRef.id,
-                name: data.name,
-                nominal: data.nominal,
-                period: data.period,
-                totalMembers: data.totalMembers,
-                currentRound: 1,
-                status: 'aktif',
-                turnMethod: data.turnMethod,
-                inviteCode,
-                dueDate,
-                createdBy: user.id,
-                createdAt: new Date(),
-                members: data.members.map((m, i) => ({
-                    id: `temp-${i}`,
-                    name: m.name,
-                    phone: m.phone || '',
-                    role: m.role,
-                    turnOrder: m.turnOrder,
-                    contributionAmount: m.contributionAmount || data.nominal,
-                    status: 'active',
-                    joinedAt: new Date(),
-                })),
-                paymentAccounts: data.paymentAccounts || [],
-                settings: defaultSettings,
-            };
-        }
-        return newArisan;
+        return created;
     };
 
     const deleteArisan = async (arisanId: string): Promise<void> => {
-        // Delete members subcollection
-        const membersSnap = await getDocs(collection(db, 'arisans', arisanId, 'members'));
-        const batch = writeBatch(db);
-        membersSnap.docs.forEach(doc => batch.delete(doc.ref));
-
-        // Delete arisan
-        batch.delete(doc(db, 'arisans', arisanId));
-        await batch.commit();
-
-        // Delete related payments and rounds
-        const paymentsQuery = query(collection(db, 'payments'), where('arisanId', '==', arisanId));
-        const paymentsSnap = await getDocs(paymentsQuery);
-        for (const p of paymentsSnap.docs) {
-            await deleteDoc(p.ref);
-        }
-
-        const roundsQuery = query(collection(db, 'rounds'), where('arisanId', '==', arisanId));
-        const roundsSnap = await getDocs(roundsQuery);
-        for (const r of roundsSnap.docs) {
-            await deleteDoc(r.ref);
-        }
-
-        // Delete memberships
-        const membershipQuery = query(collection(db, 'memberships'), where('arisanId', '==', arisanId));
-        const membershipSnap = await getDocs(membershipQuery);
-        for (const m of membershipSnap.docs) {
-            await deleteDoc(m.ref);
-        }
-
+        await deleteArisanInDb(arisanId);
         setArisans(prev => prev.filter(a => a.id !== arisanId));
+        setPayments(prev => prev.filter(p => p.arisanId !== arisanId));
+        setRounds(prev => prev.filter(r => r.arisanId !== arisanId));
     };
 
     const updateArisan = async (arisanId: string, data: Partial<Arisan>): Promise<void> => {
-        const updateData: Record<string, unknown> = { ...data };
-        delete updateData.id;
-        delete updateData.members;
-        if (data.dueDate) {
-            updateData.dueDate = Timestamp.fromDate(data.dueDate);
-        }
-        await updateDoc(doc(db, 'arisans', arisanId), updateData);
+        await updateArisanInDb(arisanId, data);
         setArisans(prev => prev.map(a => a.id === arisanId ? { ...a, ...data } : a));
     };
 
@@ -407,53 +166,51 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const arisan = getArisanById(arisanId);
         if (!arisan) return;
         const newSettings = { ...arisan.settings, ...settings };
-        await updateDoc(doc(db, 'arisans', arisanId), { settings: newSettings });
+        await updateArisanSettingsInDb(arisanId, newSettings);
         setArisans(prev => prev.map(a => a.id === arisanId ? { ...a, settings: newSettings } : a));
     };
 
-    const joinArisan = async (inviteCode: string, contributionAmount?: number, name?: string, phone?: string): Promise<boolean> => {
+    const joinArisan = async (
+        inviteCode: string,
+        contributionAmount?: number,
+        name?: string,
+        phone?: string,
+        turnOrder?: number
+    ): Promise<boolean> => {
         if (!user) return false;
 
-        const arisan = await getArisanByInviteCode(inviteCode);
+        const arisan = await fetchArisanByInviteCode(inviteCode);
         if (!arisan) return false;
 
-        // Check if already a member
         if (arisan.members.some(m => m.userId === user.id)) return false;
-
-        // Check if arisan is full
         if (arisan.members.length >= arisan.totalMembers) return false;
+
+        const takenTurns = new Set(arisan.members.map(m => m.turnOrder));
+        let assignedTurn = turnOrder && turnOrder >= 1 && turnOrder <= arisan.totalMembers && !takenTurns.has(turnOrder)
+            ? turnOrder
+            : 0;
+
+        if (!assignedTurn) {
+            for (let t = 1; t <= arisan.totalMembers; t++) {
+                if (!takenTurns.has(t)) {
+                    assignedTurn = t;
+                    break;
+                }
+            }
+        }
+        if (!assignedTurn) assignedTurn = arisan.members.length + 1;
 
         const newMember: Omit<Member, 'id' | 'joinedAt'> = {
             userId: user.id,
             name: name || user.name,
             phone: phone || user.phone || '',
             role: 'anggota',
-            turnOrder: arisan.members.length + 1,
+            turnOrder: assignedTurn,
             contributionAmount: contributionAmount || arisan.nominal,
             status: 'active',
         };
 
-        await addDoc(collection(db, 'arisans', arisan.id, 'members'), {
-            ...newMember,
-            joinedAt: serverTimestamp(),
-        });
-
-        await addDoc(collection(db, 'memberships'), {
-            userId: user.id,
-            arisanId: arisan.id,
-            joinedAt: serverTimestamp(),
-        });
-
-        // Create pending payment for current round
-        await addDoc(collection(db, 'payments'), {
-            arisanId: arisan.id,
-            memberId: newMember.name,
-            round: arisan.currentRound,
-            amount: newMember.contributionAmount,
-            status: 'pending',
-            userId: user.id,
-        });
-
+        await joinArisanInDb(arisan, user.id, newMember);
         await fetchUserArisans();
         return true;
     };
@@ -469,30 +226,58 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
         if (swapIdx < 0 || swapIdx >= members.length) return;
 
-        // Swap turn orders
         const temp = members[idx].turnOrder;
-        members[idx].turnOrder = members[swapIdx].turnOrder;
-        members[swapIdx].turnOrder = temp;
+        members[idx] = { ...members[idx], turnOrder: members[swapIdx].turnOrder };
+        members[swapIdx] = { ...members[swapIdx], turnOrder: temp };
 
-        // Update in Firestore
-        await updateDoc(doc(db, 'arisans', arisanId, 'members', members[idx].id), { turnOrder: members[idx].turnOrder });
-        await updateDoc(doc(db, 'arisans', arisanId, 'members', members[swapIdx].id), { turnOrder: members[swapIdx].turnOrder });
+        await updateMemberOrderInDb(
+            arisanId,
+            { id: members[idx].id, turnOrder: members[idx].turnOrder },
+            { id: members[swapIdx].id, turnOrder: members[swapIdx].turnOrder }
+        );
 
         setArisans(prev => prev.map(a => a.id === arisanId ? { ...a, members } : a));
     };
 
     const removeMember = async (arisanId: string, memberId: string): Promise<void> => {
-        await deleteDoc(doc(db, 'arisans', arisanId, 'members', memberId));
-        setArisans(prev => prev.map(a => {
-            if (a.id !== arisanId) return a;
-            const members = a.members.filter(m => m.id !== memberId);
-            members.forEach((m, i) => { m.turnOrder = i + 1; });
-            return { ...a, members };
-        }));
+        const arisan = getArisanById(arisanId);
+        if (!arisan) return;
+
+        const targetMember = arisan.members.find(m => m.id === memberId);
+        if (!targetMember) return;
+
+        const remainingMembers = arisan.members
+            .filter(m => m.id !== memberId)
+            .sort((a, b) => a.turnOrder - b.turnOrder);
+
+        await removeMemberInDb(arisanId, targetMember, remainingMembers);
+
+        const reordered = remainingMembers.map((m, i) => ({ ...m, turnOrder: i + 1 }));
+        setArisans(prev => prev.map(a => a.id === arisanId ? { ...a, members: reordered } : a));
+        setPayments(prev => prev.filter(p =>
+            !(p.arisanId === arisanId &&
+              (p.memberId === targetMember.id || p.memberId === targetMember.name) &&
+              (p.status === 'pending' || p.status === 'submitted'))
+        ));
+    };
+
+    const addMemberManually = async (
+        arisanId: string,
+        memberData: Omit<Member, 'id' | 'joinedAt'>
+    ): Promise<boolean> => {
+        const arisan = getArisanById(arisanId);
+        if (!arisan) return false;
+        if (arisan.members.length >= arisan.totalMembers) return false;
+
+        const created = await addMemberManuallyInDb(arisan, memberData);
+        setArisans(prev => prev.map(a =>
+            a.id === arisanId ? { ...a, members: [...a.members, created] } : a
+        ));
+        return true;
     };
 
     const updateMemberRole = async (arisanId: string, memberId: string, role: Member['role']): Promise<void> => {
-        await updateDoc(doc(db, 'arisans', arisanId, 'members', memberId), { role });
+        await updateMemberRoleInDb(arisanId, memberId, role);
         setArisans(prev => prev.map(a =>
             a.id === arisanId
                 ? { ...a, members: a.members.map(m => m.id === memberId ? { ...m, role } : m) }
@@ -505,13 +290,9 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const arisan = getArisanById(arisanId);
         if (!arisan) return null;
 
-        const shuffled = [...arisan.members].sort(() => Math.random() - 0.5);
-        shuffled.forEach((m, i) => { m.turnOrder = i + 1; });
-
-        // Update all members in Firestore
-        for (const member of shuffled) {
-            await updateDoc(doc(db, 'arisans', arisanId, 'members', member.id), { turnOrder: member.turnOrder });
-        }
+        const shuffled = [...arisan.members]
+            .sort(() => Math.random() - 0.5)
+            .map((m, i) => ({ ...m, turnOrder: i + 1 }));
 
         const record: DrawRecord = {
             id: generateId(),
@@ -520,15 +301,11 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             result: shuffled.map(m => ({ memberId: m.id, memberName: m.name, turnOrder: m.turnOrder })),
         };
 
-        // Store draw history
-        await updateDoc(doc(db, 'arisans', arisanId), {
-            drawHistory: [...(arisan.drawHistory || []), record],
-        });
+        const drawHistory = [...(arisan.drawHistory || []), record];
+        await saveDrawOrderInDb(arisanId, shuffled, drawHistory);
 
         setArisans(prev => prev.map(a =>
-            a.id === arisanId
-                ? { ...a, members: shuffled, drawHistory: [...(a.drawHistory || []), record] }
-                : a
+            a.id === arisanId ? { ...a, members: shuffled, drawHistory } : a
         ));
 
         return record;
@@ -538,134 +315,94 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const arisan = getArisanById(arisanId);
         if (!arisan) return;
 
+        const currentRoundPayments = payments.filter(
+            p => p.arisanId === arisanId && p.round === arisan.currentRound
+        );
         const newRoundNumber = arisan.currentRound + 1;
-        if (newRoundNumber > arisan.totalMembers) return;
-
         const nextWinner = arisan.members.find(m => m.turnOrder === newRoundNumber);
-        if (!nextWinner) return;
+        const newDueDate = calculateNextDueDate(arisan.period, arisan.paymentDeadline);
 
-        // Calculate due date based on payment deadline
-        const newDueDate = new Date();
-        if (arisan.period === 'mingguan') {
-            newDueDate.setDate(newDueDate.getDate() + 7);
-        } else {
-            const paymentDay = arisan.paymentDeadline || 25;
-            newDueDate.setMonth(newDueDate.getMonth() + 1);
-            newDueDate.setDate(Math.min(paymentDay, new Date(newDueDate.getFullYear(), newDueDate.getMonth() + 1, 0).getDate()));
-        }
-
-        await updateArisan(arisanId, { currentRound: newRoundNumber, dueDate: newDueDate });
-
-        await addDoc(collection(db, 'rounds'), {
-            arisanId,
-            roundNumber: newRoundNumber,
-            winnerId: nextWinner.id,
-            winnerName: nextWinner.name,
-            dueDate: Timestamp.fromDate(newDueDate),
-            totalCollected: 0,
-            payments: [],
-        });
-
-        for (const member of arisan.members) {
-            await addDoc(collection(db, 'payments'), {
-                arisanId,
-                memberId: member.id,
-                round: newRoundNumber,
-                amount: member.contributionAmount,
-                status: 'pending',
-                userId: member.userId,
-            });
-        }
+        await completeRoundAndAdvanceInDb(
+            arisan,
+            currentRoundPayments,
+            newRoundNumber,
+            nextWinner,
+            newDueDate
+        );
 
         await fetchUserArisans();
     };
 
-    const submitPayment = async (arisanId: string, memberId: string, round: number): Promise<boolean> => {
-        // First try to find by memberId
-        let q = query(collection(db, 'payments'),
-            where('arisanId', '==', arisanId),
-            where('memberId', '==', memberId),
-            where('round', '==', round)
+    const disburseRound = async (arisanId: string, roundNumber: number, note?: string): Promise<boolean> => {
+        if (!user) return false;
+        const arisan = getArisanById(arisanId);
+        if (!arisan) return false;
+
+        const adminFee = arisan.adminFee || 0;
+        const roundPayments = payments.filter(
+            p => p.arisanId === arisanId && p.round === roundNumber && (p.status === 'approved' || p.status === 'paid')
         );
-        let snapshot = await getDocs(q);
+        const totalCollected = roundPayments.reduce((sum, p) => sum + Math.max(0, p.amount - adminFee), 0);
 
-        // If not found, try to find by member name (legacy data)
-        if (snapshot.empty) {
-            const arisan = getArisanById(arisanId);
+        await disburseRoundInDb(arisanId, roundNumber, user.id, totalCollected, note);
+        return true;
+    };
+
+    const submitPayment = async (
+        arisanId: string,
+        memberId: string,
+        round: number,
+        payload?: SubmitPaymentPayload
+    ): Promise<boolean> => {
+        const arisan = getArisanById(arisanId);
+        const result = await submitPaymentInDb(arisan, arisanId, memberId, round, payload);
+        if (!result) return false;
+
+        if (result.createdId) {
             const member = arisan?.members.find(m => m.id === memberId);
-            if (member) {
-                q = query(collection(db, 'payments'),
-                    where('arisanId', '==', arisanId),
-                    where('memberId', '==', member.name),
-                    where('round', '==', round)
-                );
-                snapshot = await getDocs(q);
-            }
-        }
-
-        if (snapshot.empty) {
-            // Create new payment record if doesn't exist
-            const arisan = getArisanById(arisanId);
-            const member = arisan?.members.find(m => m.id === memberId);
-            if (!member || !arisan) return false;
-
-            const paymentRef = await addDoc(collection(db, 'payments'), {
-                arisanId,
-                memberId: member.id,
-                round,
-                amount: member.contributionAmount,
-                status: 'submitted',
-                userId: member.userId,
-                submittedAt: serverTimestamp(),
-            });
-
             setPayments(prev => [...prev, {
-                id: paymentRef.id,
+                id: result.createdId!,
                 arisanId,
-                memberId: member.id,
+                memberId: result.matchedMemberId,
                 round,
-                amount: member.contributionAmount,
+                amount: member?.contributionAmount || arisan?.nominal || 0,
                 status: 'submitted',
-                userId: member.userId || '',
                 submittedAt: new Date(),
+                ...payload,
             }]);
-
-            return true;
+        } else {
+            setPayments(prev => prev.map(p =>
+                p.arisanId === arisanId && p.memberId === result.matchedMemberId && p.round === round
+                    ? { ...p, status: 'submitted', submittedAt: new Date(), rejectionReason: undefined, ...payload }
+                    : p
+            ));
         }
 
-        await updateDoc(snapshot.docs[0].ref, {
-            status: 'submitted',
-            submittedAt: serverTimestamp(),
-        });
+        return true;
+    };
 
-        const matchedMemberId = snapshot.docs[0].data().memberId;
+    const approvePayment = async (arisanId: string, memberId: string, round: number): Promise<boolean> => {
+        const arisan = getArisanById(arisanId);
+        const result = await approvePaymentInDb(arisan, arisanId, memberId, round, user?.id);
+        if (!result) return false;
+
         setPayments(prev => prev.map(p =>
-            p.arisanId === arisanId && p.memberId === matchedMemberId && p.round === round
-                ? { ...p, status: 'submitted', submittedAt: new Date() }
+            p.arisanId === arisanId && p.memberId === result.matchedMemberId && p.round === round
+                ? { ...p, status: 'approved', approvedAt: new Date(), approvedBy: user?.id, rejectionReason: undefined }
                 : p
         ));
 
         return true;
     };
 
-    const approvePayment = async (arisanId: string, memberId: string, round: number): Promise<boolean> => {
-        const q = query(collection(db, 'payments'),
-            where('arisanId', '==', arisanId),
-            where('memberId', '==', memberId),
-            where('round', '==', round)
-        );
-        const snapshot = await getDocs(q);
-        if (snapshot.empty) return false;
+    const rejectPayment = async (arisanId: string, memberId: string, round: number, reason: string): Promise<boolean> => {
+        const arisan = getArisanById(arisanId);
+        const result = await rejectPaymentInDb(arisan, arisanId, memberId, round, reason);
+        if (!result) return false;
 
-        await updateDoc(snapshot.docs[0].ref, {
-            status: 'approved',
-            approvedAt: serverTimestamp(),
-        });
-
-        const matchedMemberId = snapshot.docs[0].data().memberId;
         setPayments(prev => prev.map(p =>
-            p.arisanId === arisanId && p.memberId === matchedMemberId && p.round === round
-                ? { ...p, status: 'approved', approvedAt: new Date() }
+            p.arisanId === arisanId && p.memberId === result.matchedMemberId && p.round === round
+                ? { ...p, status: 'rejected', rejectedAt: new Date(), rejectionReason: reason }
                 : p
         ));
 
@@ -691,7 +428,7 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const newAccount: PaymentAccount = { ...account, id: generateId() };
         const updatedAccounts = [...arisan.paymentAccounts, newAccount];
 
-        await updateDoc(doc(db, 'arisans', arisanId), { paymentAccounts: updatedAccounts });
+        await updatePaymentAccountsInDb(arisanId, updatedAccounts);
         setArisans(prev => prev.map(a => a.id === arisanId ? { ...a, paymentAccounts: updatedAccounts } : a));
     };
 
@@ -700,7 +437,7 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         if (!arisan) return;
 
         const updatedAccounts = arisan.paymentAccounts.filter(acc => acc.id !== accountId);
-        await updateDoc(doc(db, 'arisans', arisanId), { paymentAccounts: updatedAccounts });
+        await updatePaymentAccountsInDb(arisanId, updatedAccounts);
         setArisans(prev => prev.map(a => a.id === arisanId ? { ...a, paymentAccounts: updatedAccounts } : a));
     };
 
@@ -723,11 +460,14 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
                 joinArisan,
                 updateMemberOrder,
                 removeMember,
+                addMemberManually,
                 updateMemberRole,
                 randomDrawOrder,
                 startNewRound,
+                disburseRound,
                 submitPayment,
                 approvePayment,
+                rejectPayment,
                 confirmPayment,
                 getPaymentsByRound,
                 getRoundHistory,
@@ -741,6 +481,7 @@ export const ArisanProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useArisan = (): ArisanContextType => {
     const context = useContext(ArisanContext);
     if (!context) {

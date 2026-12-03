@@ -8,7 +8,7 @@ import {
     signOut,
     type User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import type { User } from '../types';
 
@@ -23,6 +23,7 @@ interface AuthContextType {
     login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
     loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
     register: (email: string, password: string, name: string) => Promise<{ success: boolean; error?: string }>;
+    updateProfile: (data: { name: string; phone: string }) => Promise<{ success: boolean; error?: string }>;
     logout: () => Promise<void>;
 }
 
@@ -237,6 +238,23 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
     };
 
+    const updateProfile = async (data: { name: string; phone: string }): Promise<{ success: boolean; error?: string }> => {
+        if (!user) return { success: false, error: 'User tidak ditemukan.' };
+        try {
+            await updateDoc(doc(db, 'users', user.id), {
+                name: data.name,
+                phone: data.phone,
+            });
+            const updatedUser: User = { ...user, name: data.name, phone: data.phone };
+            setUser(updatedUser);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedUser));
+            return { success: true };
+        } catch (error) {
+            console.error('Update profile error:', error);
+            return { success: false, error: 'Gagal memperbarui profil. Coba lagi.' };
+        }
+    };
+
     const logout = async (): Promise<void> => {
         try {
             await signOut(auth);
@@ -257,6 +275,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 login,
                 loginWithGoogle,
                 register,
+                updateProfile,
                 logout,
             }}
         >
@@ -265,6 +284,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = (): AuthContextType => {
     const context = useContext(AuthContext);
     if (!context) {

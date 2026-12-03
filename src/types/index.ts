@@ -99,14 +99,18 @@ export interface Payment {
     memberId: string;
     round: number;
     amount: number;
+    penaltyAmount?: number;
     status: PaymentStatus;
     submittedAt?: Date; // When member submitted payment proof
     approvedBy?: string; // Admin who approved
     approvedAt?: Date; // When admin approved
+    rejectedAt?: Date;
+    rejectionReason?: string;
     paidAt?: Date;
     confirmedBy?: string;
     confirmedAt?: Date;
     paymentAccountId?: string; // Which account was used
+    proofDataUrl?: string; // Compressed receipt image
     note?: string;
 }
 
@@ -119,6 +123,9 @@ export interface Round {
     winnerName: string;
     dueDate: Date;
     completedAt?: Date;
+    disbursedAt?: Date;
+    disbursedBy?: string;
+    disbursedNote?: string;
     totalCollected: number;
     payments: Payment[];
 }

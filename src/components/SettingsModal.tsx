@@ -3,6 +3,7 @@ import { X, Settings, Users, AlertTriangle, Shuffle, Play } from 'lucide-react';
 import type { Arisan, ArisanSettings, Member } from '../types';
 import { formatCurrency } from '../data/mockData';
 import { useToast } from '../context/ToastContext';
+import ConfirmModal from './ConfirmModal';
 
 interface SettingsModalProps {
     arisan: Arisan;
@@ -34,6 +35,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     const [editName, setEditName] = useState(arisan.name);
     const [editNominal, setEditNominal] = useState(arisan.nominal.toString());
     const [editTotalMembers, setEditTotalMembers] = useState(arisan.totalMembers.toString());
+    const [confirmState, setConfirmState] = useState<{
+        title: string;
+        message: string;
+        confirmLabel: string;
+        variant: 'primary' | 'danger';
+        onConfirm: () => void;
+    } | null>(null);
 
     if (!isOpen) return null;
 
@@ -64,10 +72,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     };
 
     const handleRemoveMember = (memberId: string, memberName: string) => {
-        if (window.confirm(`Hapus ${memberName} dari arisan?`)) {
-            onRemoveMember(memberId);
-            showToast(`${memberName} telah dihapus dari arisan`, 'warning');
-        }
+        setConfirmState({
+            title: 'Hapus Anggota',
+            message: `Hapus ${memberName} dari arisan ini?`,
+            confirmLabel: 'Hapus',
+            variant: 'danger',
+            onConfirm: () => {
+                setConfirmState(null);
+                onRemoveMember(memberId);
+                showToast(`${memberName} telah dihapus dari arisan`, 'warning');
+            },
+        });
     };
 
     const handleUpdateRole = (memberId: string, role: Member['role'], memberName: string) => {
@@ -76,18 +91,41 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     };
 
     const handleRandomDraw = () => {
-        if (window.confirm('Undi ulang giliran? Urutan akan diacak.')) {
-            onRandomDraw();
-            showToast('Giliran berhasil diacak!', 'success');
-        }
+        setConfirmState({
+            title: 'Undi Ulang Giliran',
+            message: 'Urutan giliran seluruh anggota akan diacak ulang. Lanjutkan?',
+            confirmLabel: 'Ya, Undi Sekarang',
+            variant: 'primary',
+            onConfirm: () => {
+                setConfirmState(null);
+                onRandomDraw();
+                showToast('Giliran berhasil diacak!', 'success');
+            },
+        });
     };
 
+    const isFinalRound = arisan.currentRound >= arisan.totalMembers;
+    const isCompleted = arisan.status === 'selesai';
+
     const handleStartNewRound = () => {
-        if (window.confirm('Mulai putaran baru? Status bayar akan di-reset.')) {
-            onStartNewRound();
-            showToast(`Putaran ${arisan.currentRound + 1} berhasil dimulai!`, 'success');
-            onClose();
-        }
+        const confirmMsg = isFinalRound
+            ? 'Tandai putaran terakhir selesai dan selesaikan arisan ini?'
+            : 'Mulai putaran baru? Status bayar akan di-reset.';
+        setConfirmState({
+            title: isFinalRound ? 'Selesaikan Arisan' : `Mulai Putaran ${arisan.currentRound + 1}`,
+            message: confirmMsg,
+            confirmLabel: isFinalRound ? 'Selesaikan' : 'Mulai Putaran',
+            variant: 'primary',
+            onConfirm: () => {
+                setConfirmState(null);
+                onStartNewRound();
+                showToast(
+                    isFinalRound ? 'Arisan telah selesai!' : `Putaran ${arisan.currentRound + 1} berhasil dimulai!`,
+                    'success'
+                );
+                onClose();
+            },
+        });
     };
 
     return (
@@ -318,39 +356,63 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                                 <button
                                     onClick={handleStartNewRound}
                                     className="btn btn-primary w-full"
-                                    disabled={arisan.currentRound >= arisan.totalMembers}
+                                    disabled={isCompleted}
                                 >
                                     <Play size={16} />
-                                    Mulai Putaran {arisan.currentRound + 1}
+                                    {isCompleted
+                                        ? 'Arisan Sudah Selesai'
+                                        : isFinalRound
+                                            ? 'Selesaikan Arisan'
+                                            : `Mulai Putaran ${arisan.currentRound + 1}`}
                                 </button>
                             </div>
 
                             {/* Statistics */}
                             <div className="card card-body" style={{ background: 'var(--bg-secondary)' }}>
                                 <h4 className="font-semibold mb-md">📊 Statistik</h4>
-                                <div className="flex flex-col gap-sm text-sm">
-                                    <div className="flex justify-between">
-                                        <span className="text-muted">Total Anggota</span>
-                                        <span className="font-semibold">{arisan.members.length} / {arisan.totalMembers}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-muted">Putaran</span>
-                                        <span className="font-semibold">{arisan.currentRound} / {arisan.totalMembers}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-muted">Target per Putaran</span>
-                                        <span className="font-semibold">{formatCurrency(arisan.nominal * arisan.members.length)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-muted">Total Target</span>
-                                        <span className="font-semibold">{formatCurrency(arisan.nominal * arisan.members.length * arisan.totalMembers)}</span>
-                                    </div>
-                                </div>
+                                {(() => {
+                                    const targetPerRound = arisan.mode === 'menurun' && arisan.targetAmount
+                                        ? arisan.targetAmount
+                                        : arisan.nominal * arisan.totalMembers;
+                                    const totalTarget = targetPerRound * arisan.totalMembers;
+                                    return (
+                                        <div className="flex flex-col gap-sm text-sm">
+                                            <div className="flex justify-between">
+                                                <span className="text-muted">Total Anggota</span>
+                                                <span className="font-semibold">{arisan.members.length} / {arisan.totalMembers}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted">Putaran</span>
+                                                <span className="font-semibold">{arisan.currentRound} / {arisan.totalMembers}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted">Target per Putaran</span>
+                                                <span className="font-semibold">{formatCurrency(targetPerRound)}</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                                <span className="text-muted">Total Target</span>
+                                                <span className="font-semibold">{formatCurrency(totalTarget)}</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         </div>
                     )}
                 </div>
             </div>
+
+            {confirmState && (
+                <ConfirmModal
+                    isOpen={true}
+                    title={confirmState.title}
+                    message={confirmState.message}
+                    confirmLabel={confirmState.confirmLabel}
+                    variant={confirmState.variant}
+                    onConfirm={confirmState.onConfirm}
+                    onCancel={() => setConfirmState(null)}
+                />
+            )}
         </div>
     );
 };

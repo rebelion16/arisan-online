@@ -1,45 +1,76 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Settings, Wallet, Calendar,
     Clock, CheckCircle, AlertCircle, Crown,
     Share2, Copy, Phone, Plus, Trash2, Check,
-    ChevronUp, ChevronDown
+    ChevronUp, ChevronDown, X, Upload, Download,
+    MessageCircle, Send, UserPlus, Image as ImageIcon
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useArisan } from '../context/ArisanContext';
 import { useToast } from '../context/ToastContext';
 import SettingsModal from '../components/SettingsModal';
-import type { ArisanDetailTab, Payment, PaymentAccountType } from '../types';
+import ConfirmModal from '../components/ConfirmModal';
+import type { ArisanDetailTab, MemberRole, Payment, PaymentAccountType } from '../types';
 import { formatCurrency, formatDate, formatShortDate } from '../data/mockData';
+import { calculateLatePenalty, compressImageToDataUrl, exportArisanCsv } from '../utils/arisanHelpers';
 
 const ArisanDetail: React.FC = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const { user } = useAuth();
-    const { getArisanById, getPaymentsByRound, getRoundHistory, submitPayment, approvePayment, addPaymentAccount, removePaymentAccount, updateMemberOrder, deleteArisan, updateArisan, updateSettings, removeMember, updateMemberRole, randomDrawOrder, startNewRound } = useArisan();
+    const {
+        getArisanById, getPaymentsByRound, getRoundHistory,
+        submitPayment, approvePayment, rejectPayment, disburseRound,
+        addPaymentAccount, removePaymentAccount, updateMemberOrder,
+        deleteArisan, updateArisan, updateSettings, removeMember,
+        addMemberManually, updateMemberRole, randomDrawOrder, startNewRound
+    } = useArisan();
     const { showToast } = useToast();
 
     const [activeTab, setActiveTab] = useState<ArisanDetailTab>('ringkasan');
     const [copied, setCopied] = useState(false);
     const [showAddAccount, setShowAddAccount] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [newAccount, setNewAccount] = useState({ type: 'bank' as PaymentAccountType, bankName: '', accountNumber: '', accountHolder: '' });
+
+    // Payment submission state
+    const [selectedAccountId, setSelectedAccountId] = useState('');
+    const [paymentNote, setPaymentNote] = useState('');
+    const [proofDataUrl, setProofDataUrl] = useState('');
+    const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
+
+    // Reject & Proof Preview modals
+    const [rejectTarget, setRejectTarget] = useState<{ memberId: string; memberName: string } | null>(null);
+    const [rejectReason, setRejectReason] = useState('');
+    const [previewProofUrl, setPreviewProofUrl] = useState<string | null>(null);
+
+    // Disbursement confirm
+    const [showDisburseConfirm, setShowDisburseConfirm] = useState(false);
+
+    // Manual add member state
+    const [showAddMember, setShowAddMember] = useState(false);
+    const [manualMember, setManualMember] = useState({
+        name: '',
+        phone: '',
+        role: 'anggota' as MemberRole,
+        contributionAmount: '',
+    });
 
     const arisan = id ? getArisanById(id) : undefined;
     const payments = arisan ? getPaymentsByRound(arisan.id, arisan.currentRound) : [];
     const rounds = arisan ? getRoundHistory(arisan.id) : [];
 
     // Client-side overdue check - compares current date with due date
-    const isPaymentOverdue = useMemo(() => {
+    const isPaymentOverdue = (() => {
         if (!arisan?.dueDate) return false;
-        const now = new Date();
-        // Handle both Date and Firestore Timestamp
         const dueDate = arisan.dueDate instanceof Date
             ? arisan.dueDate
             : (arisan.dueDate as { toDate: () => Date }).toDate();
-        return now > dueDate;
-    }, [arisan?.dueDate]);
+        return new Date() > dueDate;
+    })();
 
     // Helper to check if a specific payment should show as overdue
     const checkOverdueStatus = (payment: Payment): boolean => {
@@ -60,8 +91,13 @@ const ArisanDetail: React.FC = () => {
     const currentPayment = payments.find(p =>
         p.memberId === currentMember?.id || p.memberId === currentMember?.name
     );
-    const isAdmin = arisan.createdBy === user?.id;
+    const isAdmin = arisan.createdBy === user?.id || currentMember?.role === 'ketua';
+    const canManagePayments = isAdmin || currentMember?.role === 'bendahara';
     const currentWinner = arisan.members.find(m => m.turnOrder === arisan.currentRound);
+    const currentRoundObj = rounds.find(r => r.roundNumber === arisan.currentRound);
+    const penaltyInfo = currentMember
+        ? calculateLatePenalty(arisan, currentMember.contributionAmount)
+        : { daysLate: 0, penaltyAmount: 0 };
 
     const paidCount = payments.filter(p => p.status === 'paid' || p.status === 'approved').length;
     const submittedCount = payments.filter(p => p.status === 'submitted').length;
@@ -82,13 +118,90 @@ const ArisanDetail: React.FC = () => {
         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
     };
 
+    const handleProofFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const compressed = await compressImageToDataUrl(file);
+            setProofDataUrl(compressed);
+            showToast('Bukti transfer siap dikirim', 'success');
+        } catch {
+            showToast('Gagal memproses gambar bukti transfer', 'error');
+        }
+    };
+
     const handleConfirmPayment = async () => {
         if (!currentMember) return;
-        await submitPayment(arisan.id, currentMember.id, arisan.currentRound);
+        setIsSubmittingPayment(true);
+        const ok = await submitPayment(arisan.id, currentMember.id, arisan.currentRound, {
+            paymentAccountId: selectedAccountId || arisan.paymentAccounts.find(a => a.isActive)?.id,
+            note: paymentNote.trim() || undefined,
+            proofDataUrl: proofDataUrl || undefined,
+            penaltyAmount: penaltyInfo.penaltyAmount > 0 ? penaltyInfo.penaltyAmount : undefined,
+        });
+        setIsSubmittingPayment(false);
+        if (ok) {
+            setPaymentNote('');
+            setProofDataUrl('');
+            showToast('Konfirmasi setoran berhasil dikirim!', 'success');
+        } else {
+            showToast('Gagal mengirim konfirmasi setoran', 'error');
+        }
     };
 
     const handleApprovePayment = async (memberId: string) => {
-        await approvePayment(arisan.id, memberId, arisan.currentRound);
+        const ok = await approvePayment(arisan.id, memberId, arisan.currentRound);
+        if (ok) showToast('Pembayaran disetujui!', 'success');
+    };
+
+    const handleRejectPayment = async () => {
+        if (!rejectTarget) return;
+        const reason = rejectReason.trim() || 'Bukti transfer belum sesuai';
+        const ok = await rejectPayment(arisan.id, rejectTarget.memberId, arisan.currentRound, reason);
+        setRejectTarget(null);
+        setRejectReason('');
+        if (ok) showToast('Pembayaran ditolak', 'warning');
+    };
+
+    const handleDisburseRound = async () => {
+        setShowDisburseConfirm(false);
+        const ok = await disburseRound(arisan.id, arisan.currentRound);
+        if (ok) showToast('Pencairan dana ke pemenang berhasil dicatat!', 'success');
+    };
+
+    const handleAddManualMember = async () => {
+        if (!manualMember.name.trim()) {
+            showToast('Nama anggota wajib diisi', 'error');
+            return;
+        }
+        const takenTurns = new Set(arisan.members.map(m => m.turnOrder));
+        let nextTurn = 1;
+        while (takenTurns.has(nextTurn)) nextTurn++;
+
+        const ok = await addMemberManually(arisan.id, {
+            name: manualMember.name.trim(),
+            phone: manualMember.phone.trim(),
+            role: manualMember.role,
+            turnOrder: nextTurn,
+            contributionAmount: parseInt(manualMember.contributionAmount) || arisan.nominal,
+            status: 'active',
+        });
+
+        if (ok) {
+            setManualMember({ name: '', phone: '', role: 'anggota', contributionAmount: '' });
+            setShowAddMember(false);
+            showToast('Anggota berhasil ditambahkan', 'success');
+        } else {
+            showToast('Gagal menambahkan anggota (slot penuh)', 'error');
+        }
+    };
+
+    const handleRemindWhatsApp = (memberName: string, phone: string, amount: number) => {
+        let cleanPhone = phone.replace(/\D/g, '');
+        if (cleanPhone.startsWith('0')) cleanPhone = `62${cleanPhone.slice(1)}`;
+        const dueStr = arisan.dueDate ? formatShortDate(arisan.dueDate) : '-';
+        const text = `Hai ${memberName}, pengingat setoran arisan *${arisan.name}* putaran ke-${arisan.currentRound} sebesar *${formatCurrency(amount)}* (batas bayar: ${dueStr}). Terima kasih! 🙏`;
+        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
     };
 
     const handleAddAccount = () => {
@@ -114,6 +227,8 @@ const ArisanDetail: React.FC = () => {
                 return <span className="badge badge-warning"><Clock size={12} /> Belum</span>;
             case 'overdue':
                 return <span className="badge badge-error"><AlertCircle size={12} /> Telat</span>;
+            case 'rejected':
+                return <span className="badge badge-error"><X size={12} /> Ditolak</span>;
             default:
                 return <span className="badge badge-secondary"><Clock size={12} /> {payment.status}</span>;
         }
@@ -139,13 +254,7 @@ const ArisanDetail: React.FC = () => {
                     {isAdmin && (
                         <div className="flex gap-xs">
                             <button
-                                onClick={() => {
-                                    if (window.confirm('Hapus arisan ini? Semua data akan hilang.')) {
-                                        deleteArisan(arisan.id);
-                                        showToast('Arisan berhasil dihapus', 'warning');
-                                        navigate('/dashboard');
-                                    }
-                                }}
+                                onClick={() => setShowDeleteConfirm(true)}
                                 className="btn btn-ghost btn-icon text-error"
                                 title="Hapus Arisan"
                             >
@@ -262,6 +371,24 @@ const ArisanDetail: React.FC = () => {
                                     </div>
                                 )}
                             </div>
+
+                            {/* Disbursement Status / Action */}
+                            {currentRoundObj?.disbursedAt ? (
+                                <div className="mt-md p-sm flex items-center gap-xs text-success text-sm" style={{ background: 'rgba(34, 197, 94, 0.1)', borderRadius: 'var(--radius-md)' }}>
+                                    <CheckCircle size={16} />
+                                    <span>Dana putaran ke-{arisan.currentRound} sudah dicairkan ke {currentWinner?.name}</span>
+                                </div>
+                            ) : (
+                                canManagePayments && currentWinner && (
+                                    <button
+                                        onClick={() => setShowDisburseConfirm(true)}
+                                        className="btn btn-outline btn-sm w-full mt-md"
+                                    >
+                                        <Send size={14} />
+                                        Konfirmasi Pencairan ke {currentWinner.name}
+                                    </button>
+                                )
+                            )}
                         </div>
 
                         {/* User Status */}
@@ -278,6 +405,20 @@ const ArisanDetail: React.FC = () => {
                                         <span className="text-secondary">Setoran</span>
                                         <span className="font-semibold">{formatCurrency(currentMember.contributionAmount)}</span>
                                     </div>
+                                    {penaltyInfo.penaltyAmount > 0 && (
+                                        <>
+                                            <div className="flex justify-between items-center text-error">
+                                                <span>Denda Telat ({penaltyInfo.daysLate} hari)</span>
+                                                <span className="font-semibold">+ {formatCurrency(penaltyInfo.penaltyAmount)}</span>
+                                            </div>
+                                            <div className="flex justify-between items-center" style={{ borderTop: '1px dashed var(--border)', paddingTop: '6px' }}>
+                                                <span className="font-semibold">Total Bayar</span>
+                                                <span className="font-bold text-primary-color">
+                                                    {formatCurrency(currentMember.contributionAmount + penaltyInfo.penaltyAmount)}
+                                                </span>
+                                            </div>
+                                        </>
+                                    )}
                                     <div className="flex justify-between items-center">
                                         <span className="text-secondary">Status Bayar</span>
                                         {currentPayment ? (
@@ -288,8 +429,14 @@ const ArisanDetail: React.FC = () => {
                                     </div>
                                 </div>
 
-                                {/* Rekening Admin untuk Transfer - show when pending or no payment yet */}
-                                {arisan.paymentAccounts.length > 0 && (!currentPayment || currentPayment.status === 'pending') && (
+                                {currentPayment?.status === 'rejected' && (
+                                    <div className="mt-md p-sm text-sm text-error" style={{ background: 'rgba(239, 68, 68, 0.1)', borderRadius: 'var(--radius-md)' }}>
+                                        <strong>Pembayaran ditolak:</strong> {currentPayment.rejectionReason || 'Bukti belum sesuai'}. Silakan kirim ulang.
+                                    </div>
+                                )}
+
+                                {/* Rekening Admin untuk Transfer - show when pending, rejected, or no payment yet */}
+                                {arisan.paymentAccounts.length > 0 && (!currentPayment || currentPayment.status === 'pending' || currentPayment.status === 'rejected') && (
                                     <div className="mt-md p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
                                         <h4 className="text-sm font-semibold mb-sm">📋 Rekening Pembayaran</h4>
                                         <div className="flex flex-col gap-sm">
@@ -321,15 +468,77 @@ const ArisanDetail: React.FC = () => {
                                     </div>
                                 )}
 
-                                {/* Show button when pending or no payment record exists */}
-                                {(!currentPayment || currentPayment.status === 'pending') && (
-                                    <button
-                                        onClick={handleConfirmPayment}
-                                        className="btn btn-primary w-full mt-lg"
-                                    >
-                                        <Wallet size={18} />
-                                        Kirim Konfirmasi Setoran
-                                    </button>
+                                {/* Show payment proof form when pending, rejected, or no payment record exists */}
+                                {(!currentPayment || currentPayment.status === 'pending' || currentPayment.status === 'rejected') && (
+                                    <div className="mt-md flex flex-col gap-sm">
+                                        {arisan.paymentAccounts.filter(a => a.isActive).length > 0 && (
+                                            <div className="form-group" style={{ marginBottom: 0 }}>
+                                                <label className="form-label text-xs">Transfer ke Rekening</label>
+                                                <select
+                                                    className="form-input"
+                                                    value={selectedAccountId}
+                                                    onChange={e => setSelectedAccountId(e.target.value)}
+                                                >
+                                                    <option value="">-- Pilih Rekening (Opsional) --</option>
+                                                    {arisan.paymentAccounts.filter(a => a.isActive).map(acc => (
+                                                        <option key={acc.id} value={acc.id}>
+                                                            {acc.bankName} - {acc.accountNumber} (a.n. {acc.accountHolder})
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        <div className="form-group" style={{ marginBottom: 0 }}>
+                                            <label className="form-label text-xs">Catatan Transfer (Opsional)</label>
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                placeholder="Contoh: Transfer dari BCA a.n. Budi"
+                                                value={paymentNote}
+                                                onChange={e => setPaymentNote(e.target.value)}
+                                            />
+                                        </div>
+
+                                        <div className="form-group" style={{ marginBottom: 0 }}>
+                                            <label className="form-label text-xs">Bukti Transfer (Opsional)</label>
+                                            <label className="btn btn-secondary btn-sm w-full" style={{ cursor: 'pointer' }}>
+                                                <Upload size={14} />
+                                                {proofDataUrl ? 'Ganti Foto Bukti' : 'Upload Foto Bukti'}
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={handleProofFileChange}
+                                                    style={{ display: 'none' }}
+                                                />
+                                            </label>
+                                            {proofDataUrl && (
+                                                <div className="mt-xs flex items-center gap-sm">
+                                                    <img
+                                                        src={proofDataUrl}
+                                                        alt="Preview bukti"
+                                                        style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 'var(--radius-sm)' }}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setProofDataUrl('')}
+                                                        className="btn btn-ghost btn-sm text-error"
+                                                    >
+                                                        Hapus Foto
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <button
+                                            onClick={handleConfirmPayment}
+                                            className="btn btn-primary w-full mt-sm"
+                                            disabled={isSubmittingPayment}
+                                        >
+                                            <Wallet size={18} />
+                                            {isSubmittingPayment ? 'Mengirim...' : 'Kirim Konfirmasi Setoran'}
+                                        </button>
+                                    </div>
                                 )}
 
                                 {currentPayment?.status === 'submitted' && (
@@ -463,26 +672,60 @@ const ArisanDetail: React.FC = () => {
                             </div>
                         )}
 
-                        {/* Admin Panel: Pending Approvals */}
-                        {isAdmin && payments.filter(p => p.status === 'submitted').length > 0 && (
+                        {/* Admin / Bendahara Panel: Pending Approvals */}
+                        {canManagePayments && payments.filter(p => p.status === 'submitted').length > 0 && (
                             <div className="card card-body">
                                 <h3 className="font-semibold mb-md">⏳ Menunggu Konfirmasi</h3>
                                 <div className="flex flex-col gap-sm">
                                     {payments.filter(p => p.status === 'submitted').map(payment => {
-                                        const member = arisan.members.find(m => m.id === payment.memberId);
+                                        const member = arisan.members.find(m => m.id === payment.memberId || m.name === payment.memberId);
+                                        const targetAcc = arisan.paymentAccounts.find(a => a.id === payment.paymentAccountId);
                                         return (
-                                            <div key={payment.id} className="flex justify-between items-center p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
-                                                <div>
-                                                    <div className="font-semibold">{member?.name}</div>
-                                                    <div className="text-sm text-muted">{formatCurrency(payment.amount)}</div>
+                                            <div key={payment.id} className="p-sm" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
+                                                <div className="flex justify-between items-start gap-sm">
+                                                    <div>
+                                                        <div className="font-semibold">{member?.name || payment.memberId}</div>
+                                                        <div className="text-sm text-muted">
+                                                            {formatCurrency(payment.amount)}
+                                                            {payment.penaltyAmount ? ` + denda ${formatCurrency(payment.penaltyAmount)}` : ''}
+                                                        </div>
+                                                        {targetAcc && (
+                                                            <div className="text-xs text-muted">Ke: {targetAcc.bankName} ({targetAcc.accountNumber})</div>
+                                                        )}
+                                                        {payment.note && (
+                                                            <div className="text-xs text-secondary mt-xs">📝 {payment.note}</div>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex gap-xs">
+                                                        {payment.proofDataUrl && (
+                                                            <button
+                                                                onClick={() => setPreviewProofUrl(payment.proofDataUrl!)}
+                                                                className="btn btn-sm btn-secondary"
+                                                                title="Lihat Bukti"
+                                                            >
+                                                                <ImageIcon size={14} />
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            onClick={() => setRejectTarget({
+                                                                memberId: payment.memberId,
+                                                                memberName: member?.name || payment.memberId,
+                                                            })}
+                                                            className="btn btn-sm btn-outline text-error"
+                                                            style={{ borderColor: 'var(--error)' }}
+                                                            title="Tolak"
+                                                        >
+                                                            <X size={14} />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleApprovePayment(payment.memberId)}
+                                                            className="btn btn-sm btn-primary"
+                                                        >
+                                                            <Check size={16} />
+                                                            Setujui
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                                <button
-                                                    onClick={() => handleApprovePayment(payment.memberId)}
-                                                    className="btn btn-sm btn-primary"
-                                                >
-                                                    <Check size={16} />
-                                                    Setujui
-                                                </button>
                                             </div>
                                         );
                                     })}
@@ -495,6 +738,60 @@ const ArisanDetail: React.FC = () => {
                 {/* Tab: Anggota */}
                 {activeTab === 'anggota' && (
                     <div className="animate-fade-in">
+                        {isAdmin && arisan.members.length < arisan.totalMembers && (
+                            <div className="mb-md">
+                                <button
+                                    onClick={() => setShowAddMember(!showAddMember)}
+                                    className="btn btn-outline btn-sm w-full"
+                                >
+                                    <UserPlus size={16} />
+                                    {showAddMember ? 'Tutup Form Tambah Anggota' : 'Tambah Anggota Manual'}
+                                </button>
+
+                                {showAddMember && (
+                                    <div className="card card-body mt-sm">
+                                        <div className="flex flex-col gap-sm">
+                                            <input
+                                                type="text"
+                                                className="form-input"
+                                                placeholder="Nama Lengkap Anggota"
+                                                value={manualMember.name}
+                                                onChange={e => setManualMember({ ...manualMember, name: e.target.value })}
+                                            />
+                                            <input
+                                                type="tel"
+                                                className="form-input"
+                                                placeholder="Nomor WhatsApp (08xxx)"
+                                                value={manualMember.phone}
+                                                onChange={e => setManualMember({ ...manualMember, phone: e.target.value })}
+                                            />
+                                            <div className="grid grid-cols-2 gap-sm">
+                                                <select
+                                                    className="form-input"
+                                                    value={manualMember.role}
+                                                    onChange={e => setManualMember({ ...manualMember, role: e.target.value as MemberRole })}
+                                                >
+                                                    <option value="anggota">Anggota</option>
+                                                    <option value="bendahara">Bendahara</option>
+                                                </select>
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    className="form-input"
+                                                    placeholder={`Nominal (${formatCurrency(arisan.nominal)})`}
+                                                    value={manualMember.contributionAmount}
+                                                    onChange={e => setManualMember({ ...manualMember, contributionAmount: e.target.value.replace(/\D/g, '') })}
+                                                />
+                                            </div>
+                                            <button onClick={handleAddManualMember} className="btn btn-primary btn-sm">
+                                                Simpan Anggota
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
                         {arisan.members.length === 0 ? (
                             <div className="empty-state">
                                 <div className="empty-state-icon">👥</div>
@@ -539,8 +836,19 @@ const ArisanDetail: React.FC = () => {
                                                 </div>
                                                 <div className="flex items-center gap-xs">
                                                     {payment && getPaymentStatusBadge(payment)}
-                                                    {/* Admin: Confirm payment button for submitted status */}
-                                                    {isAdmin && payment?.status === 'submitted' && (
+                                                    {/* Admin / Bendahara: WhatsApp reminder for unpaid members */}
+                                                    {canManagePayments && member.phone && (!payment || payment.status === 'pending' || payment.status === 'overdue' || payment.status === 'rejected') && (
+                                                        <button
+                                                            onClick={() => handleRemindWhatsApp(member.name, member.phone, member.contributionAmount)}
+                                                            className="btn btn-ghost btn-sm text-success"
+                                                            style={{ padding: '4px 6px' }}
+                                                            title="Kirim Pengingat WhatsApp"
+                                                        >
+                                                            <MessageCircle size={15} />
+                                                        </button>
+                                                    )}
+                                                    {/* Admin / Bendahara: Confirm payment button for submitted status */}
+                                                    {canManagePayments && payment?.status === 'submitted' && (
                                                         <button
                                                             onClick={() => handleApprovePayment(payment.memberId)}
                                                             className="btn btn-sm btn-primary"
@@ -583,6 +891,20 @@ const ArisanDetail: React.FC = () => {
                 {/* Tab: Riwayat */}
                 {activeTab === 'riwayat' && (
                     <div className="animate-fade-in">
+                        {rounds.length > 0 && (
+                            <div className="flex justify-end mb-md">
+                                <button
+                                    onClick={() => {
+                                        exportArisanCsv(arisan, rounds, payments);
+                                        showToast('Laporan CSV berhasil diunduh', 'success');
+                                    }}
+                                    className="btn btn-secondary btn-sm"
+                                >
+                                    <Download size={14} />
+                                    Export Laporan CSV
+                                </button>
+                            </div>
+                        )}
                         {rounds.length > 0 ? (
                             <div className="flex flex-col gap-md">
                                 {rounds.map(round => {
@@ -639,6 +961,9 @@ const ArisanDetail: React.FC = () => {
                                                             <span className="text-muted">({roundPayments.length}/{arisan.totalMembers} lunas)</span>
                                                         </div>
                                                         <span>🎯 Target: {formatCurrency(targetAmount)}</span>
+                                                        {round.disbursedAt && (
+                                                            <span className="text-success">✅ Dana sudah dicairkan</span>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -659,9 +984,89 @@ const ArisanDetail: React.FC = () => {
                 )}
             </main>
 
+            {/* Delete Arisan Confirm Modal */}
+            <ConfirmModal
+                isOpen={showDeleteConfirm}
+                title="Hapus Arisan"
+                message={`Hapus arisan "${arisan.name}"? Semua data anggota, setoran, dan riwayat akan hilang permanen.`}
+                confirmLabel="Hapus Arisan"
+                variant="danger"
+                onConfirm={() => {
+                    setShowDeleteConfirm(false);
+                    deleteArisan(arisan.id);
+                    showToast('Arisan berhasil dihapus', 'warning');
+                    navigate('/dashboard');
+                }}
+                onCancel={() => setShowDeleteConfirm(false)}
+            />
+
+            {/* Disbursement Confirm Modal */}
+            <ConfirmModal
+                isOpen={showDisburseConfirm}
+                title="Konfirmasi Pencairan Dana"
+                message={`Catat bahwa dana arisan putaran ke-${arisan.currentRound} sudah ditransfer ke ${currentWinner?.name || 'pemenang'}?`}
+                confirmLabel="Ya, Sudah Dicairkan"
+                onConfirm={handleDisburseRound}
+                onCancel={() => setShowDisburseConfirm(false)}
+            />
+
+            {/* Reject Payment Modal */}
+            {rejectTarget && (
+                <div className="modal-overlay open" onClick={() => setRejectTarget(null)} style={{ zIndex: 1100 }}>
+                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '400px' }}>
+                        <div className="modal-header">
+                            <h3 className="font-bold">Tolak Pembayaran {rejectTarget.memberName}</h3>
+                            <button onClick={() => setRejectTarget(null)} className="btn btn-ghost btn-icon btn-sm">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="modal-body">
+                            <div className="form-group">
+                                <label className="form-label">Alasan Penolakan</label>
+                                <input
+                                    type="text"
+                                    className="form-input"
+                                    placeholder="Contoh: Nominal kurang / bukti buram"
+                                    value={rejectReason}
+                                    onChange={e => setRejectReason(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                        <div className="modal-footer flex gap-sm justify-end" style={{ padding: 'var(--space-md)', borderTop: '1px solid var(--border)' }}>
+                            <button onClick={() => setRejectTarget(null)} className="btn btn-secondary btn-sm">Batal</button>
+                            <button
+                                onClick={handleRejectPayment}
+                                className="btn btn-primary btn-sm"
+                                style={{ background: 'var(--error)', borderColor: 'var(--error)' }}
+                            >
+                                Tolak Setoran
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Proof Image Preview Modal */}
+            {previewProofUrl && (
+                <div className="modal-overlay open" onClick={() => setPreviewProofUrl(null)} style={{ zIndex: 1100 }}>
+                    <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+                        <div className="modal-header">
+                            <h3 className="font-bold">Bukti Transfer</h3>
+                            <button onClick={() => setPreviewProofUrl(null)} className="btn btn-ghost btn-icon btn-sm">
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="modal-body text-center">
+                            <img src={previewProofUrl} alt="Bukti transfer" style={{ maxWidth: '100%', maxHeight: '65vh', borderRadius: 'var(--radius-md)' }} />
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Settings Modal */}
-            {arisan && (
+            {arisan && showSettings && (
                 <SettingsModal
+                    key={arisan.id}
                     arisan={arisan}
                     isOpen={showSettings}
                     onClose={() => setShowSettings(false)}

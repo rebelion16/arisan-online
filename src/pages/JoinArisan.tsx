@@ -36,7 +36,7 @@ const JoinArisan: React.FC = () => {
     // Calculate contribution for menurun mode based on turn (using saved selisih config)
     const calculateContributionForTurn = useMemo(() => {
         if (!arisan || arisan.mode !== 'menurun' || !arisan.targetAmount) {
-            return (_turn: number) => arisan?.nominal || 0;
+            return () => arisan?.nominal || 0;
         }
 
         const n = arisan.totalMembers;
@@ -89,6 +89,7 @@ const JoinArisan: React.FC = () => {
             setInviteCode(code);
             searchArisan(code);
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [code]);
 
     const searchArisan = async (codeToSearch: string) => {
@@ -139,17 +140,21 @@ const JoinArisan: React.FC = () => {
             setError('Nomor HP wajib diisi');
             return;
         }
+        if (selectedTurn <= 0) {
+            setError('Pilih giliran terlebih dahulu');
+            return;
+        }
 
         setIsJoining(true);
         try {
             const amount = parseInt(contributionAmount) || arisan.nominal;
-            const success = await joinArisan(inviteCode, amount, fullName.trim(), phoneNumber.trim());
+            const success = await joinArisan(inviteCode, amount, fullName.trim(), phoneNumber.trim(), selectedTurn);
             if (success) {
                 navigate(`/arisan/${arisan.id}`);
             } else {
-                setError('Gagal bergabung. Arisan mungkin sudah penuh.');
+                setError('Gagal bergabung. Arisan mungkin sudah penuh atau kamu sudah terdaftar.');
             }
-        } catch (err) {
+        } catch {
             setError('Terjadi kesalahan. Coba lagi.');
         } finally {
             setIsJoining(false);

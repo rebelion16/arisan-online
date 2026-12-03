@@ -125,11 +125,12 @@ const CreateArisan: React.FC = () => {
 
     const canProceed = () => {
         switch (step) {
-            case 1:
+            case 1: {
                 const hasValidAmount = mode === 'tetap'
                     ? parseInt(nominal) > 0
                     : parseInt(targetAmount) > 0;
                 return name.trim() && hasValidAmount && parseInt(totalMembers) >= 2;
+            }
             case 2:
                 return members.length >= 1 && members.every(m => m.name.trim());
             case 3:

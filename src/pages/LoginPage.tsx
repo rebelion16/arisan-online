@@ -31,7 +31,7 @@ const LoginPage: React.FC = () => {
             } else {
                 setError(result.error || 'Login dengan Google gagal');
             }
-        } catch (err) {
+        } catch {
             setError('Login dengan Google gagal. Coba lagi.');
         } finally {
             setIsLoading(false);
@@ -60,7 +60,7 @@ const LoginPage: React.FC = () => {
             } else {
                 setError(result.error || 'Login gagal');
             }
-        } catch (err) {
+        } catch {
             setError('Login gagal. Coba lagi.');
         } finally {
             setIsLoading(false);
@@ -94,7 +94,7 @@ const LoginPage: React.FC = () => {
             } else {
                 setError(result.error || 'Registrasi gagal');
             }
-        } catch (err) {
+        } catch {
             setError('Registrasi gagal. Coba lagi.');
         } finally {
             setIsLoading(false);
