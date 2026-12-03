@@ -33,7 +33,7 @@ const CreateArisan: React.FC = () => {
     const [name, setName] = useState('');
     const [nominal, setNominal] = useState('');
     const [period, setPeriod] = useState<ArisanPeriod>('bulanan');
-    const [totalMembers, setTotalMembers] = useState('10');
+    const [totalMembers, setTotalMembers] = useState('12');
     const [disbursementDate, setDisbursementDate] = useState('1');
     const [paymentDeadline, setPaymentDeadline] = useState('25');
     const [mode, setMode] = useState<ArisanMode>('tetap');
@@ -281,17 +281,19 @@ const CreateArisan: React.FC = () => {
             </header>
 
             {/* Progress Steps */}
-            <div className="steps">
-                {[1, 2, 3, 4].map((s) => (
-                    <React.Fragment key={s}>
-                        <div className={`step ${step === s ? 'step-active' : ''} ${step > s ? 'step-completed' : ''}`}>
-                            <div className="step-number">
-                                {step > s ? <Check size={16} /> : s}
+            <div className="container" style={{ paddingTop: 'var(--space-lg)' }}>
+                <div className="steps" style={{ marginBottom: 0 }}>
+                    {[1, 2, 3, 4].map((s) => (
+                        <React.Fragment key={s}>
+                            <div className={`step ${step === s ? 'step-active' : ''} ${step > s ? 'step-completed' : ''}`}>
+                                <div className="step-number">
+                                    {step > s ? <Check size={16} /> : s}
+                                </div>
                             </div>
-                        </div>
-                        {s < 4 && <div className="step-line" />}
-                    </React.Fragment>
-                ))}
+                            {s < 4 && <div className="step-line" />}
+                        </React.Fragment>
+                    ))}
+                </div>
             </div>
 
             <main className="container py-lg">
@@ -323,23 +325,21 @@ const CreateArisan: React.FC = () => {
                             <div className="grid grid-cols-2 gap-md">
                                 <button
                                     type="button"
-                                    className={`card card-body text-center ${mode === 'tetap' ? 'card-glass' : ''}`}
+                                    className={`card card-body flex flex-col items-center justify-center gap-xs text-center ${mode === 'tetap' ? 'card-glass' : ''}`}
                                     style={mode === 'tetap' ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                     onClick={() => setMode('tetap')}
                                 >
                                     <DollarSign size={24} className={mode === 'tetap' ? 'text-primary-color' : 'text-muted'} />
-                                    <span className="font-medium mt-sm">Tetap</span>
-
+                                    <span className="font-medium">Tetap</span>
                                 </button>
                                 <button
                                     type="button"
-                                    className={`card card-body text-center ${mode === 'menurun' ? 'card-glass' : ''}`}
+                                    className={`card card-body flex flex-col items-center justify-center gap-xs text-center ${mode === 'menurun' ? 'card-glass' : ''}`}
                                     style={mode === 'menurun' ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                     onClick={() => setMode('menurun')}
                                 >
                                     <TrendingDown size={24} className={mode === 'menurun' ? 'text-primary-color' : 'text-muted'} />
-                                    <span className="font-medium mt-sm">Menurun</span>
-
+                                    <span className="font-medium">Menurun</span>
                                 </button>
                             </div>
                         </div>
@@ -390,21 +390,21 @@ const CreateArisan: React.FC = () => {
                             <div className="grid grid-cols-2 gap-md">
                                 <button
                                     type="button"
-                                    className={`card card-body text-center ${period === 'mingguan' ? 'card-glass' : ''}`}
+                                    className={`card card-body flex flex-col items-center justify-center gap-xs text-center ${period === 'mingguan' ? 'card-glass' : ''}`}
                                     style={period === 'mingguan' ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                     onClick={() => setPeriod('mingguan')}
                                 >
                                     <Calendar size={24} className={period === 'mingguan' ? 'text-primary-color' : 'text-muted'} />
-                                    <span className="font-medium mt-sm">Mingguan</span>
+                                    <span className="font-medium">Mingguan</span>
                                 </button>
                                 <button
                                     type="button"
-                                    className={`card card-body text-center ${period === 'bulanan' ? 'card-glass' : ''}`}
+                                    className={`card card-body flex flex-col items-center justify-center gap-xs text-center ${period === 'bulanan' ? 'card-glass' : ''}`}
                                     style={period === 'bulanan' ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                     onClick={() => setPeriod('bulanan')}
                                 >
                                     <Calendar size={24} className={period === 'bulanan' ? 'text-primary-color' : 'text-muted'} />
-                                    <span className="font-medium mt-sm">Bulanan</span>
+                                    <span className="font-medium">Bulanan</span>
                                 </button>
                             </div>
                         </div>
@@ -415,7 +415,7 @@ const CreateArisan: React.FC = () => {
                                 type="number"
                                 inputMode="numeric"
                                 className="form-input"
-                                placeholder="10"
+                                placeholder="12"
                                 min="2"
                                 max="50"
                                 value={totalMembers}
@@ -473,7 +473,7 @@ const CreateArisan: React.FC = () => {
                                     <div className="grid grid-cols-3 gap-sm">
                                         <button
                                             type="button"
-                                            className={`card card-body text-center p-sm ${selisihPeriod === 1 ? 'card-glass' : ''}`}
+                                            className={`card card-body flex flex-col items-center justify-center gap-xs text-center p-sm ${selisihPeriod === 1 ? 'card-glass' : ''}`}
                                             style={selisihPeriod === 1 ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                             onClick={() => setSelisihPeriod(1)}
                                         >
@@ -482,7 +482,7 @@ const CreateArisan: React.FC = () => {
                                         </button>
                                         <button
                                             type="button"
-                                            className={`card card-body text-center p-sm ${selisihPeriod === 4 ? 'card-glass' : ''}`}
+                                            className={`card card-body flex flex-col items-center justify-center gap-xs text-center p-sm ${selisihPeriod === 4 ? 'card-glass' : ''}`}
                                             style={selisihPeriod === 4 ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                             onClick={() => setSelisihPeriod(4)}
                                         >
@@ -491,7 +491,7 @@ const CreateArisan: React.FC = () => {
                                         </button>
                                         <button
                                             type="button"
-                                            className={`card card-body text-center p-sm ${selisihPeriod === 6 ? 'card-glass' : ''}`}
+                                            className={`card card-body flex flex-col items-center justify-center gap-xs text-center p-sm ${selisihPeriod === 6 ? 'card-glass' : ''}`}
                                             style={selisihPeriod === 6 ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                             onClick={() => setSelisihPeriod(6)}
                                         >
@@ -797,17 +797,16 @@ const CreateArisan: React.FC = () => {
                         <div className="grid grid-cols-2 gap-md mb-lg">
                             <button
                                 type="button"
-                                className={`card card-body text-center ${turnMethod === 'manual' ? 'card-glass' : ''}`}
+                                className={`card card-body flex flex-col items-center justify-center gap-xs text-center ${turnMethod === 'manual' ? 'card-glass' : ''}`}
                                 style={turnMethod === 'manual' ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                 onClick={() => setTurnMethod('manual')}
                             >
                                 <GripVertical size={24} className={turnMethod === 'manual' ? 'text-primary-color' : 'text-muted'} />
-                                <span className="font-medium mt-sm">Manual</span>
-
+                                <span className="font-medium">Manual</span>
                             </button>
                             <button
                                 type="button"
-                                className={`card card-body text-center ${turnMethod === 'undian' ? 'card-glass' : ''}`}
+                                className={`card card-body flex flex-col items-center justify-center gap-xs text-center ${turnMethod === 'undian' ? 'card-glass' : ''}`}
                                 style={turnMethod === 'undian' ? { borderColor: 'var(--primary)', background: 'var(--primary-bg)' } : {}}
                                 onClick={() => {
                                     setTurnMethod('undian');
@@ -815,8 +814,7 @@ const CreateArisan: React.FC = () => {
                                 }}
                             >
                                 <Shuffle size={24} className={turnMethod === 'undian' ? 'text-primary-color' : 'text-muted'} />
-                                <span className="font-medium mt-sm">Undian</span>
-
+                                <span className="font-medium">Undian</span>
                             </button>
                         </div>
 

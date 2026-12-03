@@ -7,11 +7,11 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 :root {
-  /* Primary - Deep Emerald */
-  --primary: #047857;
-  --primary-dark: #065f46;
-  --primary-light: #10b981;
-  --primary-bg: rgba(4, 120, 87, 0.09);
+  /* Primary - Deep Burgundy */
+  --primary: #800020;
+  --primary-dark: #5c0017;
+  --primary-light: #a31638;
+  --primary-bg: rgba(128, 0, 32, 0.08);
 
   /* Accent - Warm Amber */
   --secondary: #d97706;
@@ -38,7 +38,7 @@
   --text-muted: #6f7973;
   --border: #e2dfd7;
   --border-strong: #cdc8bd;
-  --border-focus: #047857;
+  --border-focus: #800020;
 
   /* Header / Glass */
   --glass-bg: rgba(250, 249, 246, 0.9);
@@ -91,10 +91,11 @@
 
 /* Dark Mode */
 [data-theme="dark"] {
-  --primary: #10b981;
-  --primary-dark: #059669;
-  --primary-light: #34d399;
-  --primary-bg: rgba(16, 185, 129, 0.14);
+  --primary: #c84b68;
+  --primary-dark: #9e2a47;
+  --primary-light: #e06d88;
+  --primary-bg: rgba(200, 75, 104, 0.15);
+  --border-focus: #c84b68;
 
   --success: #4ade80;
   --success-bg: rgba(74, 222, 128, 0.14);
@@ -555,8 +556,7 @@ textarea {
 .step {
   display: flex;
   align-items: center;
-  flex: 1;
-  min-width: 0;
+  flex: 0 0 auto;
 }
 
 .step-number {

@@ -64,16 +64,17 @@ const LandingPage: React.FC = () => {
             </header>
 
             {/* Hero Section */}
-            <section className="hero">
+            <section className="hero text-center">
                 <div className="container">
                     <div className="animate-slide-up">
                         <h1 className="hero-title">
-                            Arisan Jadi Rapi, Transparan, &amp; Terkelola
+                            Arisan Jadi Rapi,<br />
+                            Transparan, &amp; Terkelola
                         </h1>
-                        <p className="hero-subtitle">
+                        <p className="hero-subtitle mx-auto">
                             Catat setoran, pantau giliran, dan kelola kas arisan bersama anggota tanpa ribet.
                         </p>
-                        <div className="hero-actions">
+                        <div className="hero-actions justify-center">
                             <button onClick={handleBuatArisan} className="btn btn-primary btn-lg">
                                 <Wallet size={18} />
                                 Buat Arisan
