@@ -429,6 +429,10 @@ textarea {
   margin-bottom: 6px;
 }
 
+.form-label.flex {
+  display: flex;
+}
+
 .form-input {
   width: 100%;
   padding: 0.65rem 0.9rem;

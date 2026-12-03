@@ -70,9 +70,9 @@ const SettingsPage: React.FC = () => {
                     </h2>
 
                     <div className="form-group">
-                        <label className="form-label flex items-center gap-xs">
-                            <Mail size={14} />
-                            Email
+                        <label className="form-label flex items-center gap-sm">
+                            <Mail size={14} className="text-muted" />
+                            <span>Email</span>
                         </label>
                         <input
                             type="email"
@@ -84,9 +84,9 @@ const SettingsPage: React.FC = () => {
                     </div>
 
                     <div className="form-group">
-                        <label className="form-label flex items-center gap-xs">
-                            <User size={14} />
-                            Nama Lengkap
+                        <label className="form-label flex items-center gap-sm">
+                            <User size={14} className="text-muted" />
+                            <span>Nama Lengkap</span>
                         </label>
                         <input
                             type="text"
@@ -98,9 +98,9 @@ const SettingsPage: React.FC = () => {
                     </div>
 
                     <div className="form-group">
-                        <label className="form-label flex items-center gap-xs">
-                            <Phone size={14} />
-                            Nomor WhatsApp / HP
+                        <label className="form-label flex items-center gap-sm">
+                            <Phone size={14} className="text-muted" />
+                            <span>Nomor WhatsApp / HP</span>
                         </label>
                         <input
                             type="tel"
