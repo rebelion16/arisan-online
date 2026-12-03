@@ -837,14 +837,16 @@ img {
   background: var(--primary);
 }
 
-/* Modal / Bottom Sheet */
+/* Modal / Dialog */
 .modal-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
+  padding: var(--space-md);
+  padding-bottom: max(var(--space-md), env(safe-area-inset-bottom));
   z-index: var(--z-modal);
   opacity: 0;
   visibility: hidden;
@@ -858,32 +860,22 @@ img {
 
 .modal-content {
   width: 100%;
-  max-height: 90vh;
+  max-width: 480px;
+  max-height: 85vh;
   background: var(--bg-primary);
-  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
-  transform: translateY(100%);
+  border-radius: var(--radius-2xl);
+  transform: translateY(20px) scale(0.95);
   transition: transform var(--transition-slow);
   overflow-y: auto;
 }
 
 .modal-overlay.open .modal-content {
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
 }
 
 @media (min-width: 640px) {
   .modal-overlay {
-    align-items: center;
     padding: var(--space-lg);
-  }
-
-  .modal-content {
-    max-width: 480px;
-    border-radius: var(--radius-2xl);
-    transform: translateY(20px) scale(0.95);
-  }
-
-  .modal-overlay.open .modal-content {
-    transform: translateY(0) scale(1);
   }
 }
 
